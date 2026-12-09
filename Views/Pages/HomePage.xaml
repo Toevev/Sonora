@@ -1,0 +1,361 @@
+<UserControl x:Class="Sonora.Views.Pages.HomePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:Sonora.Controls">
+
+  <Grid Margin="{StaticResource SonoraPagePadding}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="0.65*" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="0.75*" />
+    </Grid.RowDefinitions>
+
+    <!-- ========================= 顶部品牌透明 PNG 字标（视觉居中并与主卡片紧凑呼应） ========================= -->
+    <controls:SonoraWordmark Grid.Row="1"
+                             Height="36"
+                             Margin="0,0,0,18"
+                             HorizontalAlignment="Center"
+                             PlayIntroAnimation="True" />
+
+    <!-- ========================= 核心监测卡片（投影与动态内容分层） ========================= -->
+    <Grid Grid.Row="2" VerticalAlignment="Center">
+      <!-- 独立静态柔和投影层：避免声波 30 FPS 重绘时反复触发 DropShadowEffect 重算 -->
+      <Border CornerRadius="{StaticResource SonoraRadiusLarge}"
+              Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+              Opacity="0.45"
+              IsHitTestVisible="False">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="24"
+                            Direction="270"
+                            ShadowDepth="4"
+                            Color="{DynamicResource SonoraShadowColor}"
+                            Opacity="{DynamicResource SonoraShadowOpacity}" />
+        </Border.Effect>
+      </Border>
+
+      <Border Style="{StaticResource SonoraStateCardStyle}" ClipToBounds="True">
+        <StackPanel>
+
+          <!-- 状态行：状态呼吸指示点 + 状态标题（去除重复阈值徽章） -->
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center">
+              <!-- 监测中的柔和光晕环 -->
+              <Ellipse Width="18" Height="18">
+                <Ellipse.Style>
+                  <Style TargetType="Ellipse">
+                    <Setter Property="Fill" Value="Transparent" />
+                    <Setter Property="Opacity" Value="0" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsNormal}" Value="True">
+                        <Setter Property="Fill" Value="{DynamicResource SonoraStateNormalBrush}" />
+                        <Setter Property="Opacity" Value="0.22" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding IsPreWarning}" Value="True">
+                        <Setter Property="Fill" Value="{DynamicResource SonoraStateCautionBrush}" />
+                        <Setter Property="Opacity" Value="0.26" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                        <Setter Property="Fill" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                        <Setter Property="Opacity" Value="0.30" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Ellipse.Style>
+              </Ellipse>
+
+              <Ellipse Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Ellipse.Style>
+                  <Style TargetType="Ellipse">
+                    <Setter Property="Fill" Value="{DynamicResource SonoraStateIdleBrush}" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsNormal}" Value="True">
+                        <Setter Property="Fill" Value="{DynamicResource SonoraStateNormalBrush}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding IsPreWarning}" Value="True">
+                        <Setter Property="Fill" Value="{DynamicResource SonoraStateCautionBrush}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                        <Setter Property="Fill" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Ellipse.Style>
+              </Ellipse>
+            </Grid>
+
+            <TextBlock Text="{Binding StatusTitle}"
+                       FontSize="{StaticResource SonoraFontSizeSubtitle}"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsNormal}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource SonoraStateNormalBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsPreWarning}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource SonoraStateCautionBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+
+          <!-- 实时声波背景 + 居中超大等宽分贝读数 -->
+          <Grid Height="156" Margin="0,6,0,2">
+            <controls:SoundWaveView x:Name="LiveSoundWave"
+                                    Margin="-14,0"
+                                    Level="{Binding LevelValue}"
+                                    Threshold="{Binding LowVolumeThresholdDb}"
+                                    IsMonitoring="{Binding IsMonitoring}"
+                                    IsPreWarning="{Binding IsPreWarning}"
+                                    IsWarning="{Binding IsWarning}"
+                                    IdleBrush="{DynamicResource SonoraWaveNeutralBrush}"
+                                    NormalBrush="{DynamicResource SonoraStateNormalBrush}"
+                                    PreWarningBrush="{DynamicResource SonoraStateCautionBrush}"
+                                    WarningBrush="{DynamicResource SonoraStateCriticalBrush}" />
+
+            <!-- 监测中用隐藏的 100.0 锁定数字列宽防止 dB 左右晃动；待机时折叠占位，使待机符号与 dB 紧凑居中对齐 -->
+            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <TextBlock Grid.Column="0"
+                         Text="100.0"
+                         FontFamily="{StaticResource SonoraDisplayFontFamily}"
+                         FontSize="{StaticResource SonoraFontSizeHero}"
+                         FontWeight="SemiBold"
+                         Typography.NumeralAlignment="Tabular"
+                         IsHitTestVisible="False">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsMonitoring}" Value="True">
+                        <Setter Property="Visibility" Value="Hidden" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+
+              <TextBlock Grid.Column="0"
+                         Text="{Binding CurrentDbText}"
+                         VerticalAlignment="Center">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource SonoraHeroNumberTextStyle}">
+                    <Setter Property="HorizontalAlignment" Value="Right" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsIdle}" Value="True">
+                        <Setter Property="HorizontalAlignment" Value="Center" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+
+              <TextBlock Grid.Column="1"
+                         Text="dB"
+                         FontSize="20"
+                         FontWeight="SemiBold"
+                         VerticalAlignment="Bottom">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Margin" Value="8,0,0,18" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsIdle}" Value="True">
+                        <Setter Property="Margin" Value="8,0,0,22" />
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
+          </Grid>
+
+          <!-- 三态水平音量条（保留现版核心绘制逻辑，切换至新语义色 Token） -->
+          <controls:LevelMeter x:Name="MainLevelMeter"
+                               Height="22"
+                               Margin="0,6,0,0"
+                               Value="{Binding LevelValue}"
+                               Threshold="{Binding LowVolumeThresholdDb}"
+                               IsPreWarning="{Binding IsPreWarning}"
+                               IsWarning="{Binding IsWarning}"
+                               ShowThreshold="True"
+                               TrackBrush="{DynamicResource SonoraMeterTrackBrush}"
+                               TrackBorderBrush="{DynamicResource SonoraMeterTrackStrokeBrush}"
+                               LowZoneBrush="{DynamicResource SonoraMeterLowZoneBrush}"
+                               FillBrush="{DynamicResource SonoraStateNormalBrush}"
+                               PreWarningBrush="{DynamicResource SonoraStateCautionBrush}"
+                               WarningBrush="{DynamicResource SonoraStateCriticalBrush}"
+                               ThresholdBrush="{DynamicResource SonoraStateCriticalBrush}" />
+
+          <!-- 刻度行：仅在此处保留最直观的动态跟随阈值标签，左右边界严格夹紧防重叠/裁切 -->
+          <Grid Height="22" Margin="0,6,0,0">
+            <TextBlock Text="20 dB"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Center"
+                       Style="{StaticResource SonoraCaptionTextStyle}" />
+            <TextBlock Text="120 dB"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
+                       Style="{StaticResource SonoraCaptionTextStyle}" />
+            <Canvas IsHitTestVisible="False">
+              <TextBlock x:Name="ThresholdScaleLabel"
+                         Text="{Binding ThresholdBadgeText}"
+                         FontSize="12"
+                         FontWeight="SemiBold"
+                         Typography.NumeralAlignment="Tabular"
+                         Canvas.Top="2"
+                         Foreground="{DynamicResource SonoraStateCriticalBrush}">
+                <Canvas.Left>
+                  <MultiBinding Converter="{StaticResource ThresholdOffset}" ConverterParameter="44">
+                    <Binding Path="LowVolumeThresholdDb" />
+                    <Binding Path="ActualWidth" ElementName="MainLevelMeter" />
+                    <Binding Path="ActualWidth" ElementName="ThresholdScaleLabel" />
+                  </MultiBinding>
+                </Canvas.Left>
+              </TextBlock>
+            </Canvas>
+          </Grid>
+
+          <!-- 固定高度状态槽（说明文案 / 预警计时条 / 红色警示横幅 互换，卡片高度永不跳动） -->
+          <Grid Height="58" Margin="0,12,0,0">
+
+            <!-- 空闲 / 正常说明 -->
+            <TextBlock Text="{Binding StatusSubtitle}"
+                       FontSize="13"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       Visibility="{Binding ShowIdleOrNormalSubtitle, Converter={StaticResource BoolToVisibility}}" />
+
+            <!-- 预警缓冲计时进度 -->
+            <StackPanel VerticalAlignment="Center"
+                        Visibility="{Binding ShowSustainProgress, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Text="{Binding SustainHintText}"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         Typography.NumeralAlignment="Tabular"
+                         Foreground="{DynamicResource SonoraStateCautionBrush}" />
+              <Grid x:Name="SustainTrack" Height="8" Margin="0,8,0,0">
+                <Border CornerRadius="4" Background="{DynamicResource SonoraMeterTrackBrush}" />
+                <Border CornerRadius="4"
+                        HorizontalAlignment="Left"
+                        Background="{DynamicResource SonoraStateCautionBrush}">
+                  <Border.Width>
+                    <MultiBinding Converter="{StaticResource FractionToWidth}">
+                      <Binding Path="SustainProgress" />
+                      <Binding Path="ActualWidth" ElementName="SustainTrack" />
+                    </MultiBinding>
+                  </Border.Width>
+                </Border>
+              </Grid>
+            </StackPanel>
+
+            <!-- 低音量高对比红色警示横幅 + 柔和脉动 -->
+            <Border CornerRadius="{StaticResource SonoraRadiusMedium}"
+                    Padding="16,0"
+                    Background="{DynamicResource SonoraStateCriticalSolidBrush}"
+                    Visibility="{Binding IsWarning, Converter={StaticResource BoolToVisibility}}">
+              <Border.Style>
+                <Style TargetType="Border">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                      <DataTrigger.EnterActions>
+                        <BeginStoryboard x:Name="WarningBannerPulse">
+                          <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                             From="1.0"
+                                             To="0.76"
+                                             Duration="0:0:0.78" />
+                          </Storyboard>
+                        </BeginStoryboard>
+                      </DataTrigger.EnterActions>
+                      <DataTrigger.ExitActions>
+                        <StopStoryboard BeginStoryboardName="WarningBannerPulse" />
+                      </DataTrigger.ExitActions>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Border.Style>
+
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:SymbolIcon Symbol="Warning24"
+                               Filled="True"
+                               FontSize="24"
+                               Margin="0,0,10,0"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource SonoraStateOnSolidBrush}" />
+                <TextBlock Text="声音太小，请大声朗读！"
+                           FontSize="21"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource SonoraStateOnSolidBrush}" />
+              </StackPanel>
+            </Border>
+
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ========================= 主操作按钮区（>= 48px 触控热区） ========================= -->
+    <Grid Grid.Row="3" Margin="0,16,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" MinWidth="156" />
+      </Grid.ColumnDefinitions>
+
+      <ui:Button Grid.Column="0"
+                 Style="{StaticResource SonoraPrimaryButtonStyle}"
+                 Command="{Binding StartStopCommand}">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <ui:SymbolIcon Filled="True"
+                         FontSize="18"
+                         Margin="0,0,8,0"
+                         VerticalAlignment="Center">
+            <ui:SymbolIcon.Style>
+              <Style TargetType="ui:SymbolIcon">
+                <Setter Property="Symbol" Value="Play24" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsMonitoring}" Value="True">
+                    <Setter Property="Symbol" Value="Pause24" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ui:SymbolIcon.Style>
+          </ui:SymbolIcon>
+          <TextBlock Text="{Binding StartButtonText}" VerticalAlignment="Center" />
+        </StackPanel>
+      </ui:Button>
+
+      <ui:Button Grid.Column="2"
+                 Style="{StaticResource SonoraSecondaryButtonStyle}"
+                 Command="{Binding ToggleMiniModeCommand}"
+                 ToolTip="切换为置顶迷你条，朗读时只显示分贝与状态">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <ui:SymbolIcon Symbol="PictureInPicture24"
+                         FontSize="18"
+                         Margin="0,0,8,0"
+                         VerticalAlignment="Center" />
+          <TextBlock Text="{Binding MiniModeButtonText}" VerticalAlignment="Center" />
+        </StackPanel>
+      </ui:Button>
+    </Grid>
+  </Grid>
+</UserControl>

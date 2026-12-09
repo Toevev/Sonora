@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+
+    <!-- 程序集 / 默认命名空间 / 输出文件名 -->
+    <RootNamespace>Sonora</RootNamespace>
+    <AssemblyName>Sonora</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Sonora.ico</ApplicationIcon>
+
+    <!-- Windows 可执行文件元数据（资源管理器“属性 › 详细信息”可见） -->
+    <AssemblyTitle>Sonora</AssemblyTitle>
+    <Product>Sonora • 朗声</Product>
+    <Description>Sonora · 早读音量监测与提醒（Windows 11 / Fluent Design）</Description>
+    <Authors>Samiko</Authors>
+    <Company>Samiko</Company>
+    <Copyright>Copyright © 2026 Samiko</Copyright>
+    <Version>26.12.1</Version>
+    <FileVersion>26.12.1.0</FileVersion>
+    <AssemblyVersion>26.12.1.0</AssemblyVersion>
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
+
+    <NeutralLanguage>zh-CN</NeutralLanguage>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- 本项目为 WPF 主程序（由 app.manifest 配置 PerMonitorV2），仅在 TrayService 局部引用 WinForms 托盘图标 -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Sonora.ico" />
+    <Resource Include="Assets\SonoraWordmark.Light.png" />
+    <Resource Include="Assets\SonoraWordmark.Dark.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+</Project>

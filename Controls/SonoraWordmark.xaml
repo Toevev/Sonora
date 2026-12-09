@@ -1,0 +1,26 @@
+<UserControl x:Class="Sonora.Controls.SonoraWordmark"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False"
+             SnapsToDevicePixels="False">
+
+  <!--
+    Sonora 品牌透明 PNG 字标控件：
+    - 浅色主题自动加载 Assets/SonoraWordmark.Light.png，深色主题自动切换为 Assets/SonoraWordmark.Dark.png；
+    - 使用 HighQuality 缩放保证高 DPI 清晰度，并支持首次加载时的柔和上浮淡入动效。
+  -->
+  <Grid x:Name="WordmarkRoot"
+        HorizontalAlignment="{Binding HorizontalAlignment, RelativeSource={RelativeSource AncestorType=UserControl}}"
+        VerticalAlignment="Center">
+    <Grid.RenderTransform>
+      <TranslateTransform x:Name="RootTranslate" Y="0" />
+    </Grid.RenderTransform>
+
+    <Image x:Name="WordmarkImage"
+           Stretch="Uniform"
+           RenderOptions.BitmapScalingMode="HighQuality"
+           SnapsToDevicePixels="False"
+           HorizontalAlignment="{Binding HorizontalAlignment, RelativeSource={RelativeSource AncestorType=UserControl}}"
+           VerticalAlignment="Center" />
+  </Grid>
+</UserControl>

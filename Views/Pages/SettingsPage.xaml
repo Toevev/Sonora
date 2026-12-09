@@ -1,0 +1,701 @@
+<UserControl x:Class="Sonora.Views.Pages.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:Sonora.ViewModels">
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- 页头 -->
+    <StackPanel Grid.Row="0" Margin="24,6,24,10">
+      <TextBlock Text="设置" Style="{StaticResource SonoraPageTitleTextStyle}" />
+      <TextBlock Text="配置麦克风、低音量灵敏度与提醒方式"
+                 Style="{StaticResource SonoraHintTextStyle}"
+                 Margin="0,2,0,0" />
+    </StackPanel>
+
+    <!-- 仅设置页允许内部像素级平滑滚动 -->
+    <ScrollViewer Grid.Row="1"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  PanningMode="VerticalOnly"
+                  CanContentScroll="False"
+                  Focusable="False">
+      <StackPanel Margin="{StaticResource SonoraScrollPageContentMargin}">
+
+        <!-- ==================== 分组 1：音频输入 ==================== -->
+        <TextBlock Text="音频输入" Style="{StaticResource SonoraSectionHeaderTextStyle}" />
+        <Border Style="{StaticResource SonoraSettingsGroupStyle}">
+          <StackPanel>
+            <TextBlock Text="麦克风设备"
+                       Style="{StaticResource SonoraSettingLabelTextStyle}"
+                       Margin="0,0,0,10" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <ComboBox ItemsSource="{Binding Devices}"
+                        SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                        DisplayMemberPath="DisplayName"
+                        Style="{StaticResource SonoraTouchComboBoxStyle}"
+                        ToolTip="选择用于早读监测的麦克风" />
+
+              <ui:Button Grid.Column="1"
+                         Margin="10,0,0,0"
+                         MinWidth="92"
+                         Style="{StaticResource SonoraCompactSecondaryButtonStyle}"
+                         Command="{Binding RefreshDevicesCommand}"
+                         ToolTip="重新枚举麦克风列表">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <ui:SymbolIcon Symbol="ArrowSync24"
+                                 FontSize="16"
+                                 Margin="0,0,6,0"
+                                 VerticalAlignment="Center" />
+                  <TextBlock Text="刷新" VerticalAlignment="Center" />
+                </StackPanel>
+              </ui:Button>
+            </Grid>
+            <TextBlock Text="{Binding DeviceHint}" Style="{StaticResource SonoraHintTextStyle}" Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
+
+        <!-- ==================== 分组 2：提醒灵敏度 ==================== -->
+        <TextBlock Text="提醒灵敏度" Style="{StaticResource SonoraSectionHeaderTextStyle}" />
+        <Border Style="{StaticResource SonoraSettingsGroupStyle}">
+          <StackPanel>
+
+            <!-- 低音量阈值 -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="低音量阈值" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+              <TextBlock Grid.Column="1" Text="{Binding ThresholdText}" Style="{StaticResource SonoraSettingValueTextStyle}" />
+            </Grid>
+            <Grid Margin="0,8,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <RepeatButton Grid.Column="0"
+                            Content="−"
+                            Style="{StaticResource SonoraStepButtonStyle}"
+                            Command="{Binding DecreaseThresholdCommand}"
+                            ToolTip="降低 1 dB" />
+              <Slider Grid.Column="1"
+                      Margin="10,0"
+                      Minimum="30"
+                      Maximum="90"
+                      TickFrequency="1"
+                      SmallChange="1"
+                      LargeChange="5"
+                      IsSnapToTickEnabled="True"
+                      Style="{StaticResource SonoraSliderStyle}"
+                      Value="{Binding LowVolumeThresholdDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+              <RepeatButton Grid.Column="2"
+                            Content="+"
+                            Style="{StaticResource SonoraStepButtonStyle}"
+                            Command="{Binding IncreaseThresholdCommand}"
+                            ToolTip="提高 1 dB" />
+            </Grid>
+            <TextBlock Text="音量连续低于该值达到设定时长，才会提示「声音太小」。"
+                       Style="{StaticResource SonoraHintTextStyle}" />
+
+            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,16" />
+
+            <!-- 持续触发时长 -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="持续触发时长" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+              <TextBlock Grid.Column="1" Text="{Binding SustainSecondsText}" Style="{StaticResource SonoraSettingValueTextStyle}" />
+            </Grid>
+            <Grid Margin="0,8,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <RepeatButton Grid.Column="0"
+                            Content="−"
+                            Style="{StaticResource SonoraStepButtonStyle}"
+                            Command="{Binding DecreaseSustainSecondsCommand}"
+                            ToolTip="减少 0.5 秒" />
+              <Slider Grid.Column="1"
+                      Margin="10,0"
+                      Minimum="1"
+                      Maximum="10"
+                      TickFrequency="0.5"
+                      SmallChange="0.5"
+                      LargeChange="1"
+                      IsSnapToTickEnabled="True"
+                      Style="{StaticResource SonoraSliderStyle}"
+                      Value="{Binding SustainSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+              <RepeatButton Grid.Column="2"
+                            Content="+"
+                            Style="{StaticResource SonoraStepButtonStyle}"
+                            Command="{Binding IncreaseSustainSecondsCommand}"
+                            ToolTip="增加 0.5 秒" />
+            </Grid>
+            <TextBlock Text="换气、翻书、句间停顿一般不超过 2 秒，建议保持 3 秒以上。"
+                       Style="{StaticResource SonoraHintTextStyle}" />
+
+            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,16" />
+
+            <!-- 校准偏移量 -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="校准偏移量" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+              <TextBlock Grid.Column="1" Text="{Binding CalibrationOffsetText}" Style="{StaticResource SonoraSettingValueTextStyle}" />
+            </Grid>
+            <Grid Margin="0,8,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <RepeatButton Grid.Column="0"
+                            Content="−"
+                            Style="{StaticResource SonoraStepButtonStyle}"
+                            Command="{Binding DecreaseCalibrationOffsetCommand}"
+                            ToolTip="减少 1 dB" />
+              <Slider Grid.Column="1"
+                      Margin="10,0"
+                      Minimum="60"
+                      Maximum="120"
+                      TickFrequency="1"
+                      SmallChange="1"
+                      LargeChange="5"
+                      IsSnapToTickEnabled="True"
+                      Style="{StaticResource SonoraSliderStyle}"
+                      Value="{Binding CalibrationOffsetDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+              <RepeatButton Grid.Column="2"
+                            Content="+"
+                            Style="{StaticResource SonoraStepButtonStyle}"
+                            Command="{Binding IncreaseCalibrationOffsetCommand}"
+                            ToolTip="增加 1 dB" />
+            </Grid>
+            <TextBlock Text="用于把麦克风读数校准到接近真实环境声压级：安静教室约 35–45 dB，正常朗读约 65–75 dB。"
+                       Style="{StaticResource SonoraHintTextStyle}" />
+
+          </StackPanel>
+        </Border>
+
+        <!-- ==================== 分组 3：早读定时计划 ==================== -->
+        <TextBlock Text="早读定时计划" Style="{StaticResource SonoraSectionHeaderTextStyle}" />
+        <Border Style="{StaticResource SonoraSettingsGroupStyle}">
+          <StackPanel>
+            <Grid MinHeight="48">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="启用早读定时计划" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+                <TextBlock Text="按设定的星期与起止时间自动开始和停止早读监测。"
+                           Style="{StaticResource SonoraHintTextStyle}" />
+              </StackPanel>
+              <ui:ToggleSwitch Grid.Column="1"
+                               MinWidth="52"
+                               MinHeight="{StaticResource SonoraTouchTargetMin}"
+                               VerticalAlignment="Center"
+                               IsChecked="{Binding ScheduleEnabled, Mode=TwoWay}" />
+            </Grid>
+
+            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,12" />
+
+            <Grid MinHeight="48" IsEnabled="{Binding ScheduleEnabled}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="自动切换迷你条" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+                <TextBlock Text="日程自动开始监测时直接进入置顶迷你条，不遮挡早读课件。"
+                           Style="{StaticResource SonoraHintTextStyle}" />
+              </StackPanel>
+              <ui:ToggleSwitch Grid.Column="1"
+                               MinWidth="52"
+                               MinHeight="{StaticResource SonoraTouchTargetMin}"
+                               VerticalAlignment="Center"
+                               IsChecked="{Binding AutoEnterMiniMode, Mode=TwoWay}" />
+            </Grid>
+
+            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,12" />
+
+            <Grid MinHeight="48" IsEnabled="{Binding ScheduleEnabled}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="结束后隐藏到托盘" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+                <TextBlock Text="到达早读结束时间后停止采集、释放麦克风并隐藏回系统托盘。"
+                           Style="{StaticResource SonoraHintTextStyle}" />
+              </StackPanel>
+              <ui:ToggleSwitch Grid.Column="1"
+                               MinWidth="52"
+                               MinHeight="{StaticResource SonoraTouchTargetMin}"
+                               VerticalAlignment="Center"
+                               IsChecked="{Binding AutoHideToTrayOnEnd, Mode=TwoWay}" />
+            </Grid>
+
+            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,14,0,10" />
+
+            <TextBlock Text="早读时段规则" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+            <TextBlock Text="可分别启用或停用工作日与周末规则；若本周某天放假，可直接取消勾选对应星期。"
+                       Style="{StaticResource SonoraHintTextStyle}"
+                       Margin="0,4,0,2" />
+
+            <ItemsControl ItemsSource="{Binding ScheduleRules}"
+                          IsEnabled="{Binding ScheduleEnabled}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource SonoraSubCardStyle}">
+                    <StackPanel>
+                      <!-- 规则头部：名称 + 时段摘要 + 独立开关 -->
+                      <Grid MinHeight="44">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                          <TextBlock Text="{Binding Name}" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+                          <TextBlock Text="{Binding DaysSummaryText}" Style="{StaticResource SonoraHintTextStyle}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding TimeRangeText}"
+                                   Style="{StaticResource SonoraSettingValueTextStyle}"
+                                   Margin="0,0,12,0"
+                                   VerticalAlignment="Center" />
+                        <ui:ToggleSwitch Grid.Column="2"
+                                         MinWidth="52"
+                                         MinHeight="{StaticResource SonoraTouchTargetMin}"
+                                         VerticalAlignment="Center"
+                                         IsChecked="{Binding Enabled, Mode=TwoWay}" />
+                      </Grid>
+
+                      <!-- 起止时间选择（>= 44px 高触控下拉框，下拉项 >= 38px） -->
+                      <WrapPanel Orientation="Horizontal"
+                                 Margin="0,8,0,0"
+                                 IsEnabled="{Binding Enabled}">
+                        <StackPanel Orientation="Horizontal" Margin="0,4,16,0" VerticalAlignment="Center">
+                          <TextBlock Text="开始"
+                                     Style="{StaticResource SonoraHintTextStyle}"
+                                     Margin="0,0,8,0"
+                                     VerticalAlignment="Center" />
+                          <ComboBox MinWidth="66"
+                                    Style="{StaticResource SonoraTouchComboBoxStyle}"
+                                    ItemsSource="{x:Static vm:ScheduleRuleViewModel.HourOptions}"
+                                    SelectedItem="{Binding StartHour, Mode=TwoWay}"
+                                    ToolTip="开始小时" />
+                          <TextBlock Text=":"
+                                     FontSize="15"
+                                     FontWeight="SemiBold"
+                                     Margin="5,0"
+                                     VerticalAlignment="Center"
+                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                          <ComboBox MinWidth="66"
+                                    Style="{StaticResource SonoraTouchComboBoxStyle}"
+                                    ItemsSource="{x:Static vm:ScheduleRuleViewModel.MinuteOptions}"
+                                    SelectedItem="{Binding StartMinute, Mode=TwoWay}"
+                                    ToolTip="开始分钟" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0" VerticalAlignment="Center">
+                          <TextBlock Text="结束"
+                                     Style="{StaticResource SonoraHintTextStyle}"
+                                     Margin="0,0,8,0"
+                                     VerticalAlignment="Center" />
+                          <ComboBox MinWidth="66"
+                                    Style="{StaticResource SonoraTouchComboBoxStyle}"
+                                    ItemsSource="{x:Static vm:ScheduleRuleViewModel.HourOptions}"
+                                    SelectedItem="{Binding EndHour, Mode=TwoWay}"
+                                    ToolTip="结束小时" />
+                          <TextBlock Text=":"
+                                     FontSize="15"
+                                     FontWeight="SemiBold"
+                                     Margin="5,0"
+                                     VerticalAlignment="Center"
+                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                          <ComboBox MinWidth="66"
+                                    Style="{StaticResource SonoraTouchComboBoxStyle}"
+                                    ItemsSource="{x:Static vm:ScheduleRuleViewModel.MinuteOptions}"
+                                    SelectedItem="{Binding EndMinute, Mode=TwoWay}"
+                                    ToolTip="结束分钟" />
+                        </StackPanel>
+                      </WrapPanel>
+
+                      <!-- 适用星期（7 个 >= 44x44 触控热区开关） -->
+                      <UniformGrid Rows="1"
+                                   Columns="7"
+                                   Margin="0,10,0,0"
+                                   IsEnabled="{Binding Enabled}">
+                        <ToggleButton Content="一"
+                                      Margin="0,0,2,0"
+                                      Style="{StaticResource SonoraDayToggleButtonStyle}"
+                                      IsChecked="{Binding IsMonday, Mode=TwoWay}"
+                                      ToolTip="周一" />
+                        <ToggleButton Content="二"
+                                      Margin="2,0"
+                                      Style="{StaticResource SonoraDayToggleButtonStyle}"
+                                      IsChecked="{Binding IsTuesday, Mode=TwoWay}"
+                                      ToolTip="周二" />
+                        <ToggleButton Content="三"
+                                      Margin="2,0"
+                                      Style="{StaticResource SonoraDayToggleButtonStyle}"
+                                      IsChecked="{Binding IsWednesday, Mode=TwoWay}"
+                                      ToolTip="周三" />
+                        <ToggleButton Content="四"
+                                      Margin="2,0"
+                                      Style="{StaticResource SonoraDayToggleButtonStyle}"
+                                      IsChecked="{Binding IsThursday, Mode=TwoWay}"
+                                      ToolTip="周四" />
+                        <ToggleButton Content="五"
+                                      Margin="2,0"
+                                      Style="{StaticResource SonoraDayToggleButtonStyle}"
+                                      IsChecked="{Binding IsFriday, Mode=TwoWay}"
+                                      ToolTip="周五" />
+                        <ToggleButton Content="六"
+                                      Margin="2,0"
+                                      Style="{StaticResource SonoraDayToggleButtonStyle}"
+                                      IsChecked="{Binding IsSaturday, Mode=TwoWay}"
+                                      ToolTip="周六" />
+                        <ToggleButton Content="日"
+                                      Margin="2,0,0,0"
+                                      Style="{StaticResource SonoraDayToggleButtonStyle}"
+                                      IsChecked="{Binding IsSunday, Mode=TwoWay}"
+                                      ToolTip="周日" />
+                      </UniformGrid>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,14,0,12" />
+
+            <!-- 底部实时日程状态提示 -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ui:SymbolIcon Symbol="CalendarClock24"
+                             FontSize="16"
+                             VerticalAlignment="Center"
+                             Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+              <TextBlock Grid.Column="1"
+                         Text="{Binding ScheduleStatusText}"
+                         Style="{StaticResource SonoraHintTextStyle}"
+                         Margin="8,0,0,0"
+                         VerticalAlignment="Center" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- ==================== 分组 4：早读统计简报 ==================== -->
+        <TextBlock Text="早读统计简报" Style="{StaticResource SonoraSectionHeaderTextStyle}" />
+        <Border Style="{StaticResource SonoraSettingsGroupStyle}">
+          <StackPanel>
+            <Grid MinHeight="48">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="监测结束时自动弹出简报" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+                <TextBlock Text="单次有效监测满 60 秒且非程序退出时，在屏幕右上角轻提示本次朗读统计。"
+                           Style="{StaticResource SonoraHintTextStyle}" />
+              </StackPanel>
+              <ui:ToggleSwitch Grid.Column="1"
+                               MinWidth="52"
+                               MinHeight="{StaticResource SonoraTouchTargetMin}"
+                               VerticalAlignment="Center"
+                               IsChecked="{Binding ShowSessionSummary, Mode=TwoWay}" />
+            </Grid>
+
+            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,12" />
+
+            <!-- 最近一次简报摘要 -->
+            <TextBlock Text="最近记录回看" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+
+            <Border Style="{StaticResource SonoraSubCardStyle}"
+                    Visibility="{Binding HasHistory, Converter={StaticResource BoolToVisibility}}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                  <TextBlock Text="{Binding LatestReport.HeaderMetaText, FallbackValue=''}"
+                             FontSize="{StaticResource SonoraFontSizeBody}"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding LatestReport.SummaryLineText, FallbackValue=''}"
+                             Style="{StaticResource SonoraHintTextStyle}"
+                             Margin="0,3,0,0" />
+                </StackPanel>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding LatestReport.StatusBadgeText, FallbackValue=''}"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="{DynamicResource SonoraStateNormalBrush}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding LatestReport.ComplianceLevel}" Value="Steady">
+                          <Setter Property="Foreground" Value="{DynamicResource SonoraStateCautionBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding LatestReport.ComplianceLevel}" Value="NeedsImprovement">
+                          <Setter Property="Foreground" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+              </Grid>
+            </Border>
+
+            <TextBlock Text="暂无早读记录，单次有效监测满 60 秒后将自动生成并保存简报。"
+                       Style="{StaticResource SonoraHintTextStyle}"
+                       Margin="0,6,0,0"
+                       Visibility="{Binding HasNoHistory, Converter={StaticResource BoolToVisibility}}" />
+
+            <!-- 操作按钮栏（均 >= 44px 高触控热区） -->
+            <WrapPanel Orientation="Horizontal" Margin="0,12,0,0">
+              <ui:Button Margin="0,0,10,6"
+                         Style="{StaticResource SonoraCompactSecondaryButtonStyle}"
+                         Command="{Binding PreviewSessionSummaryCommand}"
+                         ToolTip="使用最近一条真实记录（无记录时使用示例数据）预览右上角简报浮窗">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <ui:SymbolIcon Symbol="Eye24"
+                                 FontSize="16"
+                                 Margin="0,0,6,0"
+                                 VerticalAlignment="Center" />
+                  <TextBlock Text="预览简报弹窗" VerticalAlignment="Center" />
+                </StackPanel>
+              </ui:Button>
+
+              <ui:Button Margin="0,0,0,6"
+                         Style="{StaticResource SonoraCompactSecondaryButtonStyle}"
+                         Command="{Binding ToggleHistoryExpandedCommand}"
+                         IsEnabled="{Binding HasHistory}"
+                         ToolTip="展开或收起最近 10 条历史早读统计">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <ui:SymbolIcon Symbol="History24"
+                                 FontSize="16"
+                                 Margin="0,0,6,0"
+                                 VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding HistoryToggleButtonText}" VerticalAlignment="Center" />
+                </StackPanel>
+              </ui:Button>
+            </WrapPanel>
+
+            <!-- 可展开最近 10 条历史列表 -->
+            <StackPanel Margin="0,8,0,0"
+                        Visibility="{Binding IsHistoryExpanded, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Text="{Binding HistoryCountSummaryText}"
+                         Style="{StaticResource SonoraHintTextStyle}"
+                         Margin="0,0,0,2" />
+
+              <ItemsControl ItemsSource="{Binding RecentReports}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Style="{StaticResource SonoraSubCardStyle}">
+                      <Grid MinHeight="44">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding SourceLabel}"
+                                       FontSize="{StaticResource SonoraFontSizeBody}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock Text=" · "
+                                       Style="{StaticResource SonoraCaptionTextStyle}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding HistoryDateAndTimeText}"
+                                       Style="{StaticResource SonoraCaptionTextStyle}"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Text="{Binding SummaryLineText}"
+                                     Style="{StaticResource SonoraHintTextStyle}"
+                                     Margin="0,3,0,0" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding ComplianceRateText}"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Margin="0,0,12,0"
+                                   VerticalAlignment="Center">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Foreground" Value="{DynamicResource SonoraStateNormalBrush}" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding ComplianceLevel}" Value="Steady">
+                                  <Setter Property="Foreground" Value="{DynamicResource SonoraStateCautionBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ComplianceLevel}" Value="NeedsImprovement">
+                                  <Setter Property="Foreground" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+
+                        <ui:Button Grid.Column="2"
+                                   MinWidth="68"
+                                   Style="{StaticResource SonoraCompactSecondaryButtonStyle}"
+                                   Content="查看"
+                                   Command="{Binding DataContext.ShowHistoryReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                   CommandParameter="{Binding}"
+                                   ToolTip="在简报浮窗中查看此记录" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- 底部防误触清空区 -->
+              <Grid Margin="0,12,0,0" MinHeight="44">
+                <ui:Button HorizontalAlignment="Right"
+                           Style="{StaticResource SonoraCompactSecondaryButtonStyle}"
+                           Command="{Binding RequestClearHistoryCommand}"
+                           Visibility="{Binding ShowClearHistoryButton, Converter={StaticResource BoolToVisibility}}">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Delete24"
+                                   FontSize="16"
+                                   Margin="0,0,6,0"
+                                   VerticalAlignment="Center" />
+                    <TextBlock Text="清空历史" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ui:Button>
+
+                <Grid Visibility="{Binding IsClearHistoryConfirming, Converter={StaticResource BoolToVisibility}}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="确认清空全部记录？此操作不可恢复"
+                             FontSize="13"
+                             FontWeight="Medium"
+                             Foreground="{DynamicResource SonoraStateCriticalBrush}"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center"
+                             Margin="0,0,10,0" />
+                  <ui:Button Grid.Column="1"
+                             Margin="0,0,8,0"
+                             MinWidth="72"
+                             Style="{StaticResource SonoraCompactSecondaryButtonStyle}"
+                             Content="取消"
+                             Command="{Binding CancelClearHistoryCommand}" />
+                  <ui:Button Grid.Column="2"
+                             MinWidth="96"
+                             Style="{StaticResource SonoraDangerCompactButtonStyle}"
+                             Content="确认清空"
+                             Command="{Binding ConfirmClearHistoryCommand}" />
+                </Grid>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- ==================== 分组 5：窗口与提示 ==================== -->
+        <TextBlock Text="窗口与提示" Style="{StaticResource SonoraSectionHeaderTextStyle}" />
+        <Border Style="{StaticResource SonoraSettingsGroupStyle}">
+          <StackPanel>
+            <Grid MinHeight="48">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="窗口置顶" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+                <TextBlock Text="主窗口始终显示在其它窗口之上（迷你条始终置顶）。"
+                           Style="{StaticResource SonoraHintTextStyle}" />
+              </StackPanel>
+              <ui:ToggleSwitch Grid.Column="1"
+                               MinWidth="52"
+                               MinHeight="{StaticResource SonoraTouchTargetMin}"
+                               VerticalAlignment="Center"
+                               IsChecked="{Binding IsTopmost, Mode=TwoWay}" />
+            </Grid>
+
+            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,12" />
+
+            <Grid MinHeight="48">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock Text="轻量提示音" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+                <TextBlock Text="默认关闭，仅使用视觉提醒；开启后每次触发提醒会播放一声提示音。"
+                           Style="{StaticResource SonoraHintTextStyle}" />
+              </StackPanel>
+              <ui:ToggleSwitch Grid.Column="1"
+                               MinWidth="52"
+                               MinHeight="{StaticResource SonoraTouchTargetMin}"
+                               VerticalAlignment="Center"
+                               IsChecked="{Binding EnableBeep, Mode=TwoWay}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- ==================== 分组 4：维护 ==================== -->
+        <TextBlock Text="维护" Style="{StaticResource SonoraSectionHeaderTextStyle}" />
+        <Border Style="{StaticResource SonoraSettingsGroupStyle}" Margin="0">
+          <Grid MinHeight="48">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="恢复默认设置" Style="{StaticResource SonoraSettingLabelTextStyle}" />
+              <TextBlock Text="将阈值、持续时长、校准偏移量与开关重置为推荐值。"
+                         Style="{StaticResource SonoraHintTextStyle}" />
+            </StackPanel>
+            <ui:Button Grid.Column="1"
+                       Style="{StaticResource SonoraCompactSecondaryButtonStyle}"
+                       MinWidth="112"
+                       Command="{Binding ResetSettingsCommand}">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ui:SymbolIcon Symbol="ArrowReset24"
+                               FontSize="16"
+                               Margin="0,0,6,0"
+                               VerticalAlignment="Center" />
+                <TextBlock Text="恢复默认" VerticalAlignment="Center" />
+              </StackPanel>
+            </ui:Button>
+          </Grid>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

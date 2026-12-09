@@ -1,0 +1,144 @@
+<ui:FluentWindow x:Class="Sonora.Views.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:vm="clr-namespace:Sonora.ViewModels"
+                 xmlns:pages="clr-namespace:Sonora.Views.Pages"
+                 xmlns:helpers="clr-namespace:Sonora.Helpers"
+                 Title="Sonora • 朗声"
+                 Icon="pack://application:,,,/Sonora;component/Assets/Sonora.ico"
+                 Width="560"
+                 Height="700"
+                 MinWidth="500"
+                 MinHeight="600"
+                 WindowStartupLocation="CenterScreen"
+                 WindowBackdropType="Mica"
+                 ExtendsContentIntoTitleBar="True"
+                 Topmost="{Binding IsTopmost, Mode=OneWay}">
+
+  <Grid>
+    <!-- 预警 / 低音量红屏氛围层（覆盖内容背景，保留 Mica 质感与层次） -->
+    <Border Style="{StaticResource SonoraAmbientLayerStyle}" />
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- ========================= 无割裂感沉浸式顶栏（常驻低对比度小字，无底部分割线） ========================= -->
+      <ui:TitleBar x:Name="AppTitleBar"
+                   Grid.Row="0"
+                   Height="38"
+                   Title="Sonora • 朗声"
+                   FontSize="12"
+                   FontWeight="Medium"
+                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   ShowMinimize="True"
+                   ShowMaximize="True"
+                   ShowClose="True" />
+
+      <!-- ========================= 页面宿主（三栏平滑切换） ========================= -->
+      <Grid Grid.Row="1">
+        <pages:HomePage x:Name="HomePageView"
+                        helpers:PageTransition.IsEnabled="True"
+                        Visibility="{Binding CurrentPage, Converter={StaticResource EnumToVisibility}, ConverterParameter={x:Static vm:AppPage.Home}}" />
+
+        <pages:SettingsPage x:Name="SettingsPageView"
+                            helpers:PageTransition.IsEnabled="True"
+                            Visibility="{Binding CurrentPage, Converter={StaticResource EnumToVisibility}, ConverterParameter={x:Static vm:AppPage.Settings}}" />
+
+        <pages:AboutPage x:Name="AboutPageView"
+                         helpers:PageTransition.IsEnabled="True"
+                         Visibility="{Binding CurrentPage, Converter={StaticResource EnumToVisibility}, ConverterParameter={x:Static vm:AppPage.About}}" />
+
+        <!-- 悬浮提示条（不挤压首页与设置页布局） -->
+        <Grid VerticalAlignment="Bottom"
+              Margin="24,0,24,8"
+              Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}">
+          <Border CornerRadius="{StaticResource SonoraRadiusMedium}"
+                  Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                  Opacity="0.6"
+                  IsHitTestVisible="False">
+            <Border.Effect>
+              <DropShadowEffect BlurRadius="16"
+                                Direction="270"
+                                ShadowDepth="3"
+                                Color="{DynamicResource SonoraShadowColor}"
+                                Opacity="{DynamicResource SonoraShadowOpacity}" />
+            </Border.Effect>
+          </Border>
+
+          <Border Style="{StaticResource SonoraToastStyle}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding NoticeMessage}"
+                         FontSize="13"
+                         TextWrapping="Wrap"
+                         VerticalAlignment="Center"
+                         Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+              <ui:Button Grid.Column="1"
+                         Margin="10,0,0,0"
+                         MinWidth="44"
+                         MinHeight="44"
+                         Height="44"
+                         Appearance="Transparent"
+                         Padding="10,6"
+                         FontSize="13"
+                         Content="关闭"
+                         VerticalAlignment="Center"
+                         Command="{Binding ClearNoticeCommand}" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <!-- ========================= 底部悬浮胶囊导航栏（>= 48px 触控高度） ========================= -->
+      <Grid Grid.Row="2"
+            HorizontalAlignment="Center"
+            Margin="16,4,16,14">
+        <!-- 独立柔和阴影层 -->
+        <Border CornerRadius="{StaticResource SonoraRadiusCapsule}"
+                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                Opacity="0.55"
+                IsHitTestVisible="False">
+          <Border.Effect>
+            <DropShadowEffect BlurRadius="22"
+                              Direction="270"
+                              ShadowDepth="4"
+                              Color="{DynamicResource SonoraShadowColor}"
+                              Opacity="{DynamicResource SonoraShadowOpacity}" />
+          </Border.Effect>
+        </Border>
+
+        <Border Style="{StaticResource SonoraNavBarStyle}">
+          <UniformGrid Rows="1" Columns="3">
+            <RadioButton x:Name="NavHomeButton"
+                         Content="首页"
+                         helpers:NavItem.Symbol="Home24"
+                         Style="{StaticResource SonoraNavItemStyle}"
+                         IsChecked="{Binding CurrentPage, Mode=TwoWay, Converter={StaticResource EnumToBoolean}, ConverterParameter={x:Static vm:AppPage.Home}}" />
+            <RadioButton x:Name="NavSettingsButton"
+                         Content="设置"
+                         Margin="4,0"
+                         helpers:NavItem.Symbol="Settings24"
+                         Style="{StaticResource SonoraNavItemStyle}"
+                         IsChecked="{Binding CurrentPage, Mode=TwoWay, Converter={StaticResource EnumToBoolean}, ConverterParameter={x:Static vm:AppPage.Settings}}" />
+            <RadioButton x:Name="NavAboutButton"
+                         Content="关于"
+                         helpers:NavItem.Symbol="Info24"
+                         Style="{StaticResource SonoraNavItemStyle}"
+                         IsChecked="{Binding CurrentPage, Mode=TwoWay, Converter={StaticResource EnumToBoolean}, ConverterParameter={x:Static vm:AppPage.About}}" />
+          </UniformGrid>
+        </Border>
+      </Grid>
+
+    </Grid>
+  </Grid>
+</ui:FluentWindow>

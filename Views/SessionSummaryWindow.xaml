@@ -1,0 +1,246 @@
+<Window x:Class="Sonora.Views.SessionSummaryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Sonora • 朗声（早读简报）"
+        Icon="pack://application:,,,/Sonora;component/Assets/Sonora.ico"
+        Width="424"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowActivated="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="Manual">
+
+  <Border x:Name="RootBorder"
+          Style="{StaticResource SonoraSummaryCardStyle}"
+          Opacity="1"
+          RenderTransformOrigin="0.5,0"
+          Stylus.IsPressAndHoldEnabled="False"
+          MouseEnter="OnRootMouseEnter"
+          MouseLeave="OnRootMouseLeave"
+          PreviewMouseLeftButtonDown="OnRootPreviewMouseLeftButtonDown"
+          ToolTip="鼠标悬停或轻触卡片可暂停自动关闭">
+    <Border.RenderTransform>
+      <TranslateTransform x:Name="CardSlideTransform" Y="0" />
+    </Border.RenderTransform>
+
+    <StackPanel>
+
+      <!-- 1. 顶部来源、时间段与关闭按钮（>= 44x44 触控热区） -->
+      <Grid MinHeight="44">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Ellipse Width="9"
+                 Height="9"
+                 Margin="0,0,9,0"
+                 VerticalAlignment="Center">
+          <Ellipse.Style>
+            <Style TargetType="Ellipse">
+              <Setter Property="Fill" Value="{DynamicResource SonoraStateNormalBrush}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSteady}" Value="True">
+                  <Setter Property="Fill" Value="{DynamicResource SonoraStateCautionBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsNeedsImprovement}" Value="True">
+                  <Setter Property="Fill" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Ellipse.Style>
+        </Ellipse>
+
+        <TextBlock Grid.Column="1"
+                   Text="{Binding HeaderMetaText}"
+                   FontSize="{StaticResource SonoraFontSizeBodyStrong}"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+
+        <Border Grid.Column="2"
+                Margin="8,0,4,0"
+                Padding="8,3"
+                CornerRadius="{StaticResource SonoraRadiusSmall}"
+                Background="{DynamicResource SonoraSubtleSurfaceBrush}"
+                BorderBrush="{DynamicResource SonoraCardStrokeBrush}"
+                BorderThickness="1"
+                VerticalAlignment="Center"
+                Visibility="{Binding IsPreview, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock Text="预览"
+                     FontSize="11.5"
+                     FontWeight="Medium"
+                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Border>
+
+        <Button Grid.Column="3"
+                Margin="4,0,-8,0"
+                Style="{StaticResource SonoraIconCloseButtonStyle}"
+                Click="OnCloseButtonClick"
+                ToolTip="关闭简报">
+          <ui:SymbolIcon Symbol="Dismiss20" FontSize="17" />
+        </Button>
+      </Grid>
+
+      <!-- 2. 核心指标区（有效时长 / 音量达标率 / 低音量提醒） -->
+      <UniformGrid Columns="3" Margin="0,10,0,0">
+
+        <Border Style="{StaticResource SonoraSummaryMetricTileStyle}" Margin="0,0,5,0">
+          <StackPanel>
+            <TextBlock Text="有效时长"
+                       Style="{StaticResource SonoraCaptionTextStyle}" />
+            <TextBlock Text="{Binding EffectiveDurationText}"
+                       FontFamily="{StaticResource SonoraDisplayFontFamily}"
+                       FontSize="19"
+                       FontWeight="SemiBold"
+                       Typography.NumeralAlignment="Tabular"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,6,0,0" />
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource SonoraSummaryMetricTileStyle}" Margin="3,0">
+          <StackPanel>
+            <TextBlock Text="音量达标率"
+                       Style="{StaticResource SonoraCaptionTextStyle}" />
+            <TextBlock Text="{Binding ComplianceRateText}"
+                       FontFamily="{StaticResource SonoraDisplayFontFamily}"
+                       FontSize="22"
+                       FontWeight="Bold"
+                       Typography.NumeralAlignment="Tabular"
+                       Margin="0,4,0,0">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{DynamicResource SonoraStateNormalBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsSteady}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource SonoraStateCautionBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsNeedsImprovement}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource SonoraSummaryMetricTileStyle}" Margin="5,0,0,0">
+          <StackPanel>
+            <TextBlock Text="低音量提醒"
+                       Style="{StaticResource SonoraCaptionTextStyle}" />
+            <TextBlock Text="{Binding AlertCountText}"
+                       FontFamily="{StaticResource SonoraDisplayFontFamily}"
+                       FontSize="19"
+                       FontWeight="SemiBold"
+                       Typography.NumeralAlignment="Tabular"
+                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                       Margin="0,6,0,0" />
+          </StackPanel>
+        </Border>
+
+      </UniformGrid>
+
+      <!-- 3. 状态徽章与平均分贝参考行 -->
+      <Grid Margin="0,12,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Padding="10,4"
+                CornerRadius="{StaticResource SonoraRadiusSmall}"
+                VerticalAlignment="Center">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Background" Value="{DynamicResource SonoraStateNormalSubtleBrush}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSteady}" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource SonoraStateCautionSubtleBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsNeedsImprovement}" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource SonoraStateCriticalSubtleBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+
+          <TextBlock Text="{Binding StatusBadgeText}"
+                     FontSize="12.5"
+                     FontWeight="SemiBold">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource SonoraStateNormalBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsSteady}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource SonoraStateCautionBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding IsNeedsImprovement}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </Border>
+
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center">
+          <TextBlock Text="{Binding AverageDecibelsText}"
+                     Style="{StaticResource SonoraCaptionTextStyle}"
+                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                     VerticalAlignment="Center" />
+          <TextBlock Text=" · "
+                     Style="{StaticResource SonoraCaptionTextStyle}"
+                     VerticalAlignment="Center" />
+          <TextBlock Text="{Binding PauseHintText}"
+                     Style="{StaticResource SonoraCaptionTextStyle}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+
+      <!-- 4. 底部细微倒计时进度条 -->
+      <Grid x:Name="CountdownTrackGrid"
+            Height="4"
+            Margin="0,12,0,12">
+        <Border CornerRadius="2"
+                Background="{DynamicResource SonoraMeterTrackBrush}" />
+        <Border HorizontalAlignment="Left"
+                CornerRadius="2">
+          <Border.Width>
+            <MultiBinding Converter="{StaticResource FractionToWidth}">
+              <Binding Path="CountdownProgress" />
+              <Binding ElementName="CountdownTrackGrid" Path="ActualWidth" />
+            </MultiBinding>
+          </Border.Width>
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Background" Value="{DynamicResource SonoraStateNormalBrush}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSteady}" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource SonoraStateCautionBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsNeedsImprovement}" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource SonoraStateCriticalBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+        </Border>
+      </Grid>
+
+    </StackPanel>
+  </Border>
+</Window>

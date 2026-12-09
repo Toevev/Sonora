@@ -1,0 +1,26 @@
+# .NET 构建与发布产物
+bin/
+obj/
+publish/
+dist/
+*.user
+*.suo
+*.userosscache
+.vs/
+
+# 运行时生成的配置、日志与早读简报数据
+config.json
+config.bad.json
+config.json.tmp
+history.json
+history.bad.json
+history.json.tmp
+Reports/
+selftest.log
+*.log
+
+# AI 辅助工作流与本地覆盖文件
+.antigravity/
+.agent/
+AGENTS.md
+*.local.*
