@@ -23,6 +23,10 @@ public static class UpdateSources
 {
     public static readonly TimeSpan PerSourceTimeout = TimeSpan.FromSeconds(5);
 
+    public static readonly TimeSpan DownloadResponseHeadersTimeout = TimeSpan.FromSeconds(10);
+
+    public static readonly TimeSpan DownloadReadIdleTimeout = TimeSpan.FromSeconds(15);
+
     public static readonly TimeSpan SilentCheckDelay = TimeSpan.FromSeconds(20);
 
     public const string PrimarySourceName = "自有加速源 (update.samiko.top)";

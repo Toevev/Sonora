@@ -6,7 +6,8 @@ namespace Sonora.Models;
 
 /// <summary>
 /// 更新清单（<c>latest.json</c>）数据模型。
-/// 固定字段：version、pub_date、min_supported、asset_name、sha256、notes。
+/// 固定字段：version、pub_date、min_supported、asset_name、sha256、notes，
+/// 可选扩展字段：download_urls（由更新代理动态注入的多节点加速直链队列）。
 /// </summary>
 public sealed partial class UpdateManifest
 {
@@ -27,6 +28,9 @@ public sealed partial class UpdateManifest
 
     [JsonPropertyName("notes")]
     public List<string> Notes { get; set; } = new();
+
+    [JsonPropertyName("download_urls")]
+    public List<string>? DownloadUrls { get; set; }
 
     public bool TryValidate(out string? errorMessage)
     {
@@ -87,7 +91,8 @@ public sealed record UpdateDownloadResult(
     string? PackagePath,
     UpdateSourceEndpoint? UsedSource,
     bool HashMismatch,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    string? UsedDownloadUrl = null);
 
 public sealed record UpdateStageResult(
     bool Succeeded,

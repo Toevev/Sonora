@@ -1238,11 +1238,29 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     return;
                 }
 
+                var nodeSuffix = string.IsNullOrWhiteSpace(report.SourceName)
+                    ? string.Empty
+                    : $" · {report.SourceName}";
+
+                if (!string.IsNullOrWhiteSpace(report.SourceName))
+                {
+                    UpdateStatusText = $"正在从 {report.SourceName} 下载 v{manifest.Version}...";
+                }
+
+                if (report.BytesReceived == 0 && report.TotalBytes is null)
+                {
+                    UpdateDownloadProgress = 0;
+                    UpdateProgressText = string.IsNullOrWhiteSpace(report.SourceName)
+                        ? "正在连接更新源..."
+                        : $"正在连接 {report.SourceName}...";
+                    return;
+                }
+
                 UpdateDownloadProgress = report.Percentage;
                 var receivedMb = report.BytesReceived / (1024.0 * 1024.0);
                 UpdateProgressText = report.TotalBytes is > 0
-                    ? $"{receivedMb:0.0} MB / {report.TotalBytes.Value / (1024.0 * 1024.0):0.0} MB ({report.Percentage:0}%)"
-                    : $"已下载 {receivedMb:0.0} MB";
+                    ? $"{receivedMb:0.0} MB / {report.TotalBytes.Value / (1024.0 * 1024.0):0.0} MB ({report.Percentage:0}%){nodeSuffix}"
+                    : $"已下载 {receivedMb:0.0} MB{nodeSuffix}";
             });
 
             var downloadResult = await _updateService.DownloadAndVerifyAsync(

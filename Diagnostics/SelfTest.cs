@@ -73,7 +73,7 @@ public static class SelfTest
         Check("产品名为 Sonora", AppMetadata.ProductName == "Sonora", AppMetadata.ProductName);
         Check("完整显示名为 Sonora • 朗声", AppMetadata.ProductDisplayName == "Sonora • 朗声", AppMetadata.ProductDisplayName);
         Check("开发者为 Samiko", AppMetadata.Developer == "Samiko", AppMetadata.Developer);
-        Check("纯版本号为 26.12.2 且已剥离 + 后缀", AppMetadata.DisplayVersion == "26.12.2" && !AppMetadata.DisplayVersion.Contains('+'), AppMetadata.FullVersion);
+        Check("纯版本号为 26.12.3 且已剥离 + 后缀", AppMetadata.DisplayVersion == "26.12.3" && !AppMetadata.DisplayVersion.Contains('+'), AppMetadata.FullVersion);
         Check("完整版本前缀与纯版本号一致", AppMetadata.FullVersion.StartsWith(AppMetadata.DisplayVersion, StringComparison.Ordinal), AppMetadata.FullVersion);
         Check("GitHub Releases 地址正确", AppMetadata.ReleasesUrl == "https://github.com/Toevev/Sonora/releases", AppMetadata.ReleasesUrl);
         Check(
@@ -1466,8 +1466,10 @@ public static class SelfTest
                 && UpdateSources.DefaultSources[0].ManifestUrl == "https://update.samiko.top/sonora/latest.json"
                 && UpdateSources.DefaultSources[1].ManifestUrl == "https://github.com/Toevev/Sonora/releases/latest/download/latest.json"
                 && UpdateSources.PerSourceTimeout == TimeSpan.FromSeconds(5)
+                && UpdateSources.DownloadResponseHeadersTimeout == TimeSpan.FromSeconds(10)
+                && UpdateSources.DownloadReadIdleTimeout == TimeSpan.FromSeconds(15)
                 && UpdateSources.SilentCheckDelay == TimeSpan.FromSeconds(20),
-                $"primary={UpdateSources.DefaultSources[0].ManifestUrl}, timeout={UpdateSources.PerSourceTimeout.TotalSeconds}s");
+                $"primary={UpdateSources.DefaultSources[0].ManifestUrl}, headersTimeout={UpdateSources.DownloadResponseHeadersTimeout.TotalSeconds}s, idleTimeout={UpdateSources.DownloadReadIdleTimeout.TotalSeconds}s");
 
             // 7.2 System.Version 版本号解析与比对
             var versionChecks =
@@ -1697,6 +1699,107 @@ public static class SelfTest
             var inWindow = busySchedule.IsInActiveScheduleWindow;
             var outsideWindow = !busySchedule.IsInScheduleWindowAt(new DateTime(2026, 12, 7, 10, 0, 0));
             Check("早读定时窗口状态判断正确（用于更新静默防打扰）", inWindow && outsideWindow, $"in={inWindow}, out={outsideWindow}");
+
+            // 7.8 download_urls JSON 解析、非 HTTPS 过滤、text/html 拦截与多源自动回退
+            var acceleratedManifestJson = $$"""
+                {
+                  "version": "26.12.3",
+                  "pub_date": "2026-12-10T08:00:00+08:00",
+                  "min_supported": "26.12.0",
+                  "asset_name": "Sonora_win-x64_26.12.3.zip",
+                  "sha256": "{{validZipSha256}}",
+                  "notes": ["多节点加速"],
+                  "download_urls": [
+                    "https://mirror1.test/Sonora_win-x64_26.12.3.zip",
+                    "http://insecure.test/Sonora_win-x64_26.12.3.zip",
+                    "not-a-valid-uri",
+                    "https://mirror2.test/Sonora_win-x64_26.12.3.zip",
+                    "https://mirror1.test/Sonora_win-x64_26.12.3.zip"
+                  ]
+                }
+                """;
+            var parsedAccelManifest = System.Text.Json.JsonSerializer.Deserialize<UpdateManifest>(acceleratedManifestJson);
+            var parsedLegacyManifest = System.Text.Json.JsonSerializer.Deserialize<UpdateManifest>(validManifestJson);
+            var candidateQueue = parsedAccelManifest is not null
+                ? UpdateService.BuildDownloadCandidateUrls(parsedAccelManifest, testSources)
+                : Array.Empty<string>();
+
+            var queueOrderValid =
+                parsedAccelManifest?.DownloadUrls is { Count: 5 }
+                && parsedLegacyManifest is not null
+                && parsedLegacyManifest.DownloadUrls is null
+                && candidateQueue.Count == 4
+                && candidateQueue[0] == "https://mirror1.test/Sonora_win-x64_26.12.3.zip"
+                && candidateQueue[1] == "https://mirror2.test/Sonora_win-x64_26.12.3.zip"
+                && candidateQueue[2] == "https://primary.test/sonora/download/v26.12.3/Sonora_win-x64_26.12.3.zip"
+                && candidateQueue[3] == "https://fallback.test/sonora/download/v26.12.3/Sonora_win-x64_26.12.3.zip";
+            Check(
+                "download_urls 解析、非 HTTPS 过滤、去重与旧清单兼容正确",
+                queueOrderValid,
+                $"queue={string.Join(" -> ", candidateQueue)}");
+
+            var failoverDir = Path.Combine(updateTempDir, "failover-check");
+            Directory.CreateDirectory(failoverDir);
+            var visitedDownloadUrls = new List<string>();
+            var reportedNodes = new List<string>();
+
+            var failoverHandler = new StubHttpMessageHandler(req =>
+            {
+                var uri = req.RequestUri!.ToString();
+                visitedDownloadUrls.Add(uri);
+
+                if (uri.StartsWith("https://mirror1.test/", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("<html><body>Mirror Blocked Or Campus Portal</body></html>", Encoding.UTF8, "text/html"),
+                    };
+                }
+
+                if (uri.StartsWith("https://mirror2.test/", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.BadGateway);
+                }
+
+                var zipContent = new ByteArrayContent(validZipBytes);
+                zipContent.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+                zipContent.Headers.ContentLength = validZipBytes.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = zipContent };
+            });
+
+            using (var failoverClient = new HttpClient(failoverHandler))
+            using (var updateService = new UpdateService(failoverClient, testSources, failoverDir, "26.12.2", TimeSpan.FromSeconds(2)))
+            {
+                var syncProgress = new SynchronousProgress<UpdateDownloadProgress>(p =>
+                {
+                    if (!string.IsNullOrWhiteSpace(p.SourceName))
+                    {
+                        reportedNodes.Add(p.SourceName);
+                    }
+                });
+
+                var failoverResult = Task.Run(() => updateService.DownloadAndVerifyAsync(
+                    parsedAccelManifest!,
+                    preferredSource: null,
+                    progress: syncProgress)).GetAwaiter().GetResult();
+
+                var leftoverDownloadFiles = Directory.Exists(Path.Combine(failoverDir, UpdateService.StagingFolderName))
+                    ? Directory.GetFiles(Path.Combine(failoverDir, UpdateService.StagingFolderName), "*.download", SearchOption.AllDirectories).Length
+                    : 0;
+
+                Check(
+                    "下载队列支持 text/html 劫持拦截并自动回退至可用源",
+                    failoverResult.Succeeded
+                    && failoverResult.UsedDownloadUrl == "https://primary.test/sonora/download/v26.12.3/Sonora_win-x64_26.12.3.zip"
+                    && visitedDownloadUrls.Count == 3
+                    && visitedDownloadUrls[0].StartsWith("https://mirror1.test/", StringComparison.OrdinalIgnoreCase)
+                    && visitedDownloadUrls[1].StartsWith("https://mirror2.test/", StringComparison.OrdinalIgnoreCase)
+                    && visitedDownloadUrls[2].StartsWith("https://primary.test/", StringComparison.OrdinalIgnoreCase)
+                    && reportedNodes.Contains("mirror1.test")
+                    && reportedNodes.Contains("primary.test")
+                    && leftoverDownloadFiles == 0,
+                    $"used={failoverResult.UsedDownloadUrl}, visited={visitedDownloadUrls.Count}");
+            }
         }
         catch (Exception ex)
         {
@@ -1839,5 +1942,10 @@ public static class SelfTest
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => _handler(request, cancellationToken);
+    }
+
+    private sealed class SynchronousProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
     }
 }

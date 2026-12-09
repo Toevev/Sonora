@@ -25,7 +25,6 @@ public sealed class UpdateService : IDisposable
     public const string BackupFileName = "Sonora.exe.bak";
     public const string UpdateScriptFileName = "apply_update.ps1";
 
-    private static readonly TimeSpan StreamReadIdleTimeout = TimeSpan.FromSeconds(15);
     private static readonly UTF8Encoding Utf8WithBom = new(encoderShouldEmitUTF8Identifier: true);
     private static readonly JsonSerializerOptions ManifestJsonOptions = new()
     {
@@ -40,6 +39,8 @@ public sealed class UpdateService : IDisposable
     private readonly string _baseDirectory;
     private readonly string _currentVersion;
     private readonly TimeSpan _perSourceTimeout;
+    private readonly TimeSpan _downloadHeadersTimeout;
+    private readonly TimeSpan _streamReadIdleTimeout;
     private bool _disposed;
 
     public UpdateService(
@@ -47,7 +48,9 @@ public sealed class UpdateService : IDisposable
         IReadOnlyList<UpdateSourceEndpoint>? sources = null,
         string? baseDirectory = null,
         string? currentVersion = null,
-        TimeSpan? perSourceTimeout = null)
+        TimeSpan? perSourceTimeout = null,
+        TimeSpan? downloadHeadersTimeout = null,
+        TimeSpan? streamReadIdleTimeout = null)
     {
         _ownsHttpClient = httpClient is null;
         _httpClient = httpClient ?? CreateDefaultHttpClient();
@@ -61,6 +64,12 @@ public sealed class UpdateService : IDisposable
         _perSourceTimeout = perSourceTimeout is { } customTimeout && customTimeout > TimeSpan.Zero
             ? customTimeout
             : UpdateSources.PerSourceTimeout;
+        _downloadHeadersTimeout = downloadHeadersTimeout is { } customHeadersTimeout && customHeadersTimeout > TimeSpan.Zero
+            ? customHeadersTimeout
+            : UpdateSources.DownloadResponseHeadersTimeout;
+        _streamReadIdleTimeout = streamReadIdleTimeout is { } customReadTimeout && customReadTimeout > TimeSpan.Zero
+            ? customReadTimeout
+            : UpdateSources.DownloadReadIdleTimeout;
     }
 
     public string StagingDirectory => Path.Combine(_baseDirectory, StagingFolderName);
@@ -156,8 +165,7 @@ public sealed class UpdateService : IDisposable
                     continue;
                 }
 
-                var mediaType = response.Content.Headers.ContentType?.MediaType;
-                if (string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+                if (IsHtmlContentType(response))
                 {
                     lastFailure = $"{source.Name} 返回网页内容（可能被网络认证劫持）";
                     continue;
@@ -227,8 +235,65 @@ public sealed class UpdateService : IDisposable
     }
 
     // ------------------------------------------------------------------
-    // 3. 下载更新包与强制 SHA-256 校验
+    // 3. 下载更新包与强制 SHA-256 校验（多源加速队列 + 防劫持回退）
     // ------------------------------------------------------------------
+
+    /// <summary>
+    /// 构建有序下载候选 URL 队列：
+    /// 先按顺序保留清单 <c>download_urls</c> 中的合法 <c>https://</c> 链接，
+    /// 再将内置默认更新源生成的下载链接追加至队列末尾并按忽略大小写去重。
+    /// </summary>
+    public static IReadOnlyList<string> BuildDownloadCandidateUrls(
+        UpdateManifest manifest,
+        IReadOnlyList<UpdateSourceEndpoint> defaultSources)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentNullException.ThrowIfNull(defaultSources);
+
+        var candidates = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        static void TryAddHttpsUrl(string? rawUrl, List<string> target, HashSet<string> dedup)
+        {
+            if (string.IsNullOrWhiteSpace(rawUrl))
+            {
+                return;
+            }
+
+            var trimmed = rawUrl.Trim();
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+            {
+                return;
+            }
+
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrWhiteSpace(uri.Host))
+            {
+                return;
+            }
+
+            var canonical = uri.AbsoluteUri;
+            if (dedup.Add(canonical))
+            {
+                target.Add(canonical);
+            }
+        }
+
+        if (manifest.DownloadUrls is { Count: > 0 })
+        {
+            foreach (var rawUrl in manifest.DownloadUrls)
+            {
+                TryAddHttpsUrl(rawUrl, candidates, seen);
+            }
+        }
+
+        foreach (var source in defaultSources)
+        {
+            TryAddHttpsUrl(source.BuildDownloadUrl(manifest.Version, manifest.AssetName), candidates, seen);
+        }
+
+        return candidates;
+    }
 
     public async Task<UpdateDownloadResult> DownloadAndVerifyAsync(
         UpdateManifest manifest,
@@ -251,20 +316,24 @@ public sealed class UpdateService : IDisposable
         var tempDownloadPath = finalPath + ".download";
 
         var orderedSources = OrderSources(preferredSource);
+        var candidateUrls = BuildDownloadCandidateUrls(manifest, orderedSources);
         var anyHashMismatch = false;
         string? lastError = null;
 
-        foreach (var source in orderedSources)
+        foreach (var downloadUrl in candidateUrls)
         {
             cancellationToken.ThrowIfCancellationRequested();
             TryDeleteFile(tempDownloadPath);
 
-            var downloadUrl = source.BuildDownloadUrl(manifest.Version, manifest.AssetName);
+            var nodeHost = TryExtractHost(downloadUrl);
+            var matchedSource = MatchSourceByHost(orderedSources, nodeHost);
 
             try
             {
+                progress?.Report(new UpdateDownloadProgress(0, null, 0, nodeHost));
+
                 using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                headerCts.CancelAfter(_perSourceTimeout);
+                headerCts.CancelAfter(_downloadHeadersTimeout);
 
                 using var request = new HttpRequestMessage(HttpMethod.Get, downloadUrl);
                 using var response = await _httpClient
@@ -273,15 +342,14 @@ public sealed class UpdateService : IDisposable
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    lastError = $"{source.Name} 下载返回状态 {(int)response.StatusCode}";
+                    lastError = $"{nodeHost} 下载返回状态 {(int)response.StatusCode}";
                     continue;
                 }
 
-                var mediaType = response.Content.Headers.ContentType?.MediaType;
-                if (string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+                if (IsHtmlContentType(response))
                 {
                     anyHashMismatch = true;
-                    lastError = $"{source.Name} 返回网页内容而非安装包（可能被校园网认证页劫持），已拒绝";
+                    lastError = $"{nodeHost} 返回网页内容而非安装包（可能被网络认证页劫持），已拒绝";
                     continue;
                 }
 
@@ -304,7 +372,7 @@ public sealed class UpdateService : IDisposable
                     while (true)
                     {
                         using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                        readCts.CancelAfter(StreamReadIdleTimeout);
+                        readCts.CancelAfter(_streamReadIdleTimeout);
 
                         var read = await remoteStream.ReadAsync(buffer, readCts.Token).ConfigureAwait(false);
                         if (read == 0)
@@ -319,7 +387,7 @@ public sealed class UpdateService : IDisposable
                         var pct = totalBytes is > 0
                             ? Math.Clamp(received * 100.0 / totalBytes.Value, 0, 100)
                             : 0;
-                        progress?.Report(new UpdateDownloadProgress(received, totalBytes, pct, source.Name));
+                        progress?.Report(new UpdateDownloadProgress(received, totalBytes, pct, nodeHost));
                     }
 
                     await fileStream.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -330,17 +398,17 @@ public sealed class UpdateService : IDisposable
                 {
                     TryDeleteFile(tempDownloadPath);
                     anyHashMismatch = true;
-                    lastError = $"安装包 SHA-256 校验未通过（可能被网络劫持或文件损坏），已自动删除临时文件，请重试";
+                    lastError = $"{nodeHost} 安装包 SHA-256 校验未通过（可能被网络劫持或文件损坏），已自动删除临时文件";
                     continue;
                 }
 
                 File.Move(tempDownloadPath, finalPath, overwrite: true);
-                return new UpdateDownloadResult(true, finalPath, source, false, null);
+                return new UpdateDownloadResult(true, finalPath, matchedSource, false, null, downloadUrl);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 TryDeleteFile(tempDownloadPath);
-                lastError = $"{source.Name} 下载超时";
+                lastError = $"{nodeHost} 下载超时或连接中断";
             }
             catch (OperationCanceledException)
             {
@@ -350,7 +418,7 @@ public sealed class UpdateService : IDisposable
             catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
             {
                 TryDeleteFile(tempDownloadPath);
-                lastError = $"{source.Name} 下载失败：{ex.Message}";
+                lastError = $"{nodeHost} 下载失败：{ex.Message}";
             }
         }
 
@@ -686,6 +754,48 @@ public sealed class UpdateService : IDisposable
         }
 
         return list;
+    }
+
+    private static string TryExtractHost(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host)
+            ? uri.Host
+            : url;
+
+    private static UpdateSourceEndpoint? MatchSourceByHost(IReadOnlyList<UpdateSourceEndpoint> sources, string host)
+    {
+        foreach (var source in sources)
+        {
+            if (Uri.TryCreate(source.ManifestUrl, UriKind.Absolute, out var sourceUri)
+                && string.Equals(sourceUri.Host, host, StringComparison.OrdinalIgnoreCase))
+            {
+                return source;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsHtmlContentType(HttpResponseMessage response)
+    {
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (!string.IsNullOrWhiteSpace(mediaType)
+            && mediaType.Contains("text/html", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (response.Content.Headers.TryGetValues("Content-Type", out var rawValues))
+        {
+            foreach (var raw in rawValues)
+            {
+                if (raw.Contains("text/html", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static void ExtractZipSafely(string zipPath, string destinationDirectory)
