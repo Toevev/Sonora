@@ -1,6 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
@@ -763,7 +768,7 @@ public static class SelfTest
                 $"mainIcon={mainWindow.Icon is not null}, miniIcon={miniWindow.Icon is not null}");
             Pass("迷你条 XAML 加载与布局");
 
-            // 验证关于页打开配置文件夹、打开简报归档目录、复制路径、复制版本环境信息、打开仓库与检查更新命令
+            // 验证关于页打开配置文件夹、打开简报归档目录、复制路径、复制版本环境信息、打开仓库与手动下载命令
             viewModel.OpenConfigFolderCommand.Execute(null);
             viewModel.OpenReportsFolderCommand.Execute(null);
             viewModel.CopyReportsPathCommand.Execute(null);
@@ -772,7 +777,7 @@ public static class SelfTest
             var copiedVersionText = noopShell.LastCopiedText;
             viewModel.OpenRepositoryCommand.Execute(null);
             var openedRepoUrl = noopShell.LastOpenedUrl;
-            viewModel.CheckForUpdatesCommand.Execute(null);
+            viewModel.OpenManualDownloadCommand.Execute(null);
             var openedReleasesUrl = noopShell.LastOpenedUrl;
             mainWindow.UpdateLayout();
             Check(
@@ -787,7 +792,8 @@ public static class SelfTest
                 && viewModel.IsVersionInfoCopied
                 && viewModel.CopyVersionInfoBadgeText == "已复制"
                 && openedRepoUrl == AppMetadata.RepoUrl
-                && openedReleasesUrl == AppMetadata.ReleasesUrl,
+                && openedReleasesUrl == AppMetadata.ReleasesUrl
+                && viewModel.CheckUpdateButtonText == "检查更新",
                 $"reports={viewModel.ReportsDirectoryPath}, repo={openedRepoUrl}, releases={openedReleasesUrl}");
 
             Check(
@@ -1448,6 +1454,275 @@ public static class SelfTest
         }
 
         // ---------------------------------------------------------------
+        // 7. 自更新服务、版本号比对、多源降级与 SHA-256 强制校验
+        // ---------------------------------------------------------------
+        report.AppendLine();
+        report.AppendLine("== 自更新服务与 SHA-256 校验 ==");
+
+        var updateTempDir = Path.Combine(Path.GetTempPath(), "sonora-update-selftest-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(updateTempDir);
+
+            // 7.1 更新源常量与超时配置
+            Check(
+                "更新源优先级与超时配置符合规范",
+                UpdateSources.DefaultSources.Count == 2
+                && UpdateSources.DefaultSources[0].ManifestUrl == "https://update.samiko.top/sonora/latest.json"
+                && UpdateSources.DefaultSources[1].ManifestUrl == "https://github.com/Toevev/Sonora/releases/latest/download/latest.json"
+                && UpdateSources.PerSourceTimeout == TimeSpan.FromSeconds(5)
+                && UpdateSources.SilentCheckDelay == TimeSpan.FromSeconds(20),
+                $"primary={UpdateSources.DefaultSources[0].ManifestUrl}, timeout={UpdateSources.PerSourceTimeout.TotalSeconds}s");
+
+            // 7.2 System.Version 版本号解析与比对
+            var versionChecks =
+                UpdateService.IsNewerVersion("26.12.1", "26.12.2")
+                && UpdateService.IsNewerVersion("26.12.1", "v26.12.2")
+                && !UpdateService.IsNewerVersion("26.12.1", "26.12.1")
+                && !UpdateService.IsNewerVersion("26.12.1", "26.12.1.0")
+                && UpdateService.CompareVersions("26.12.1", "26.12.1.0") == 0
+                && !UpdateService.IsNewerVersion("26.12.2", "26.12.1")
+                && !UpdateService.TryParseVersion("invalid-version", out _);
+            Check("System.Version 版本比对与前缀/四段归一化正确", versionChecks);
+
+            // 构造内存测试更新包 zip
+            var sampleZipPath = Path.Combine(updateTempDir, "sample-package.zip");
+            using (var zip = ZipFile.Open(sampleZipPath, ZipArchiveMode.Create))
+            {
+                var exeEntry = zip.CreateEntry("Sonora.exe");
+                using (var entryWriter = new StreamWriter(exeEntry.Open(), Encoding.UTF8))
+                {
+                    entryWriter.Write("MOCK-SONORA-EXE-26.12.2");
+                }
+
+                var readmeEntry = zip.CreateEntry("README.txt");
+                using (var readmeWriter = new StreamWriter(readmeEntry.Open(), Encoding.UTF8))
+                {
+                    readmeWriter.Write("Sonora release payload");
+                }
+            }
+
+            var validZipBytes = File.ReadAllBytes(sampleZipPath);
+            var validZipSha256 = UpdateService.ComputeSha256Hex(new MemoryStream(validZipBytes));
+
+            var validManifestJson = $$"""
+                {
+                  "version": "26.12.2",
+                  "pub_date": "2026-12-10T08:00:00+08:00",
+                  "min_supported": "26.12.0",
+                  "asset_name": "Sonora_win-x64_26.12.2.zip",
+                  "sha256": "{{validZipSha256}}",
+                  "notes": ["优化自更新体验", "修复已知问题"]
+                }
+                """;
+
+            var primaryUrl = "https://primary.test/sonora/latest.json";
+            var primaryDownloadTemplate = "https://primary.test/sonora/download/v{version}/{asset_name}";
+            var fallbackUrl = "https://fallback.test/sonora/latest.json";
+            var fallbackDownloadTemplate = "https://fallback.test/sonora/download/v{version}/{asset_name}";
+            var testSources = new[]
+            {
+                new UpdateSourceEndpoint("主源", primaryUrl, primaryDownloadTemplate),
+                new UpdateSourceEndpoint("兜底源", fallbackUrl, fallbackDownloadTemplate),
+            };
+
+            // 7.3 主源被校园网 HTML 认证页劫持 (200 OK text/html) -> 自动切兜底源成功
+            var hijackHandler = new StubHttpMessageHandler(req =>
+            {
+                var uri = req.RequestUri!.ToString();
+                if (uri == primaryUrl)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("<html><body>Campus Portal Login</body></html>", Encoding.UTF8, "text/html"),
+                    };
+                }
+
+                if (uri == fallbackUrl)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(validManifestJson, Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            });
+
+            using (var hijackClient = new HttpClient(hijackHandler))
+            using (var updateService = new UpdateService(hijackClient, testSources, updateTempDir, "26.12.1", TimeSpan.FromSeconds(2)))
+            {
+                var checkResult = Task.Run(() => updateService.CheckForUpdatesAsync()).GetAwaiter().GetResult();
+                Check(
+                    "主源返回 HTML 劫持页时自动切换兜底源解析清单",
+                    checkResult.Status == UpdateCheckStatus.UpdateAvailable
+                    && checkResult.ResolvedSource?.Name == "兜底源"
+                    && checkResult.Manifest?.Version == "26.12.2"
+                    && checkResult.Manifest.Sha256 == validZipSha256,
+                    $"status={checkResult.Status}, source={checkResult.ResolvedSource?.Name}");
+            }
+
+            // 7.4 主源请求超时 -> 自动切换兜底源成功
+            var timeoutHandler = new StubHttpMessageHandler(async (req, ct) =>
+            {
+                var uri = req.RequestUri!.ToString();
+                if (uri == primaryUrl)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+                    return new HttpResponseMessage(HttpStatusCode.OK);
+                }
+
+                if (uri == fallbackUrl)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(validManifestJson, Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            });
+
+            using (var timeoutClient = new HttpClient(timeoutHandler))
+            using (var updateService = new UpdateService(timeoutClient, testSources, updateTempDir, "26.12.1", TimeSpan.FromMilliseconds(250)))
+            {
+                var timeoutResult = Task.Run(() => updateService.CheckForUpdatesAsync()).GetAwaiter().GetResult();
+                Check(
+                    "主源超时后自动切换兜底源完成探测",
+                    timeoutResult.Status == UpdateCheckStatus.UpdateAvailable
+                    && timeoutResult.ResolvedSource?.Name == "兜底源",
+                    $"status={timeoutResult.Status}, source={timeoutResult.ResolvedSource?.Name}");
+            }
+
+            // 7.5 篡改包 / 伪装 200 OK 必须 SHA-256 校验失败并立即删除临时文件
+            var corruptedDir = Path.Combine(updateTempDir, "corrupt-check");
+            Directory.CreateDirectory(corruptedDir);
+            var corruptDownloadHandler = new StubHttpMessageHandler(req =>
+            {
+                var payload = Encoding.UTF8.GetBytes("<html>Fake 200 OK Portal Page</html>");
+                var content = new ByteArrayContent(payload);
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                content.Headers.ContentLength = payload.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            });
+
+            using (var corruptClient = new HttpClient(corruptDownloadHandler))
+            using (var updateService = new UpdateService(corruptClient, testSources, corruptedDir, "26.12.1", TimeSpan.FromSeconds(2)))
+            {
+                var manifest = new UpdateManifest
+                {
+                    Version = "26.12.2",
+                    PubDate = "2026-12-10T08:00:00+08:00",
+                    MinSupported = "26.12.0",
+                    AssetName = "Sonora_win-x64_26.12.2.zip",
+                    Sha256 = validZipSha256,
+                    Notes = ["test"],
+                };
+
+                var downloadResult = Task.Run(() => updateService.DownloadAndVerifyAsync(manifest)).GetAwaiter().GetResult();
+                var stagingDir = Path.Combine(corruptedDir, UpdateService.StagingFolderName);
+                var tempLeftoverExists = Directory.Exists(stagingDir)
+                    && Directory.GetFiles(stagingDir, "*", SearchOption.AllDirectories).Length > 0;
+
+                Check(
+                    "SHA-256 不一致时拒绝更新并立即删除临时文件",
+                    !downloadResult.Succeeded && downloadResult.HashMismatch && !tempLeftoverExists,
+                    $"hashMismatch={downloadResult.HashMismatch}, tempLeftover={tempLeftoverExists}");
+            }
+
+            // 7.6 合法包下载、SHA-256 通过、解压到 _update_staging 并生成原子替换脚本
+            var validDir = Path.Combine(updateTempDir, "valid-check");
+            Directory.CreateDirectory(validDir);
+            var validDownloadHandler = new StubHttpMessageHandler(req =>
+            {
+                var content = new ByteArrayContent(validZipBytes);
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+                content.Headers.ContentLength = validZipBytes.Length;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            });
+
+            using (var validClient = new HttpClient(validDownloadHandler))
+            using (var updateService = new UpdateService(validClient, testSources, validDir, "26.12.1", TimeSpan.FromSeconds(2)))
+            {
+                var manifest = new UpdateManifest
+                {
+                    Version = "26.12.2",
+                    PubDate = "2026-12-10T08:00:00+08:00",
+                    MinSupported = "26.12.0",
+                    AssetName = "Sonora_win-x64_26.12.2.zip",
+                    Sha256 = validZipSha256,
+                    Notes = ["test"],
+                };
+
+                var downloadResult = Task.Run(() => updateService.DownloadAndVerifyAsync(manifest)).GetAwaiter().GetResult();
+                var stageResult = downloadResult.Succeeded && downloadResult.PackagePath is not null
+                    ? updateService.StageAndPrepareScript(downloadResult.PackagePath, currentProcessId: 99999)
+                    : new UpdateStageResult(false, null, null, "download failed");
+
+                var scriptText = stageResult.Succeeded && stageResult.ScriptPath is not null
+                    ? File.ReadAllText(stageResult.ScriptPath, Encoding.UTF8)
+                    : string.Empty;
+                var stagedExeExists = File.Exists(Path.Combine(validDir, UpdateService.StagingFolderName, "payload", "Sonora.exe"));
+
+                var scriptValid = stageResult.Succeeded
+                                  && stagedExeExists
+                                  && scriptText.Contains("AddSeconds(10)", StringComparison.Ordinal)
+                                  && scriptText.Contains(".bak", StringComparison.Ordinal)
+                                  && scriptText.Contains("Restore-BackupAndRestart", StringComparison.Ordinal)
+                                  && scriptText.Contains("config.json", StringComparison.Ordinal)
+                                  && scriptText.Contains("Reports", StringComparison.Ordinal)
+                                  && scriptText.Contains("Remove-Item -LiteralPath $StagingDir", StringComparison.Ordinal);
+
+                Check(
+                    "更新包校验解压与原子替换脚本生成正确",
+                    downloadResult.Succeeded && scriptValid,
+                    $"downloaded={downloadResult.Succeeded}, staged={stageResult.Succeeded}, exe={stagedExeExists}");
+
+                // Zip Slip 防护校验
+                var evilZipPath = Path.Combine(updateTempDir, "evil-slip.zip");
+                using (var evilZip = ZipFile.Open(evilZipPath, ZipArchiveMode.Create))
+                {
+                    var evilEntry = evilZip.CreateEntry("../../outside.txt");
+                    using var writer = new StreamWriter(evilEntry.Open(), Encoding.UTF8);
+                    writer.Write("evil");
+                }
+
+                var evilStage = updateService.StageAndPrepareScript(evilZipPath, currentProcessId: 99999);
+                Check("Zip Slip 路径穿越更新包被安全拦截", !evilStage.Succeeded, evilStage.ErrorMessage);
+            }
+
+            // 7.7 早读时段内窗口检测与非打扰保护
+            var busyConfig = new AppConfig();
+            using var busySchedule = new ScheduleService(
+                busyConfig,
+                () => false,
+                dispatcher: null,
+                nowProvider: () => new DateTime(2026, 12, 7, 6, 45, 0),
+                subscribeSystemEvents: false);
+            var inWindow = busySchedule.IsInActiveScheduleWindow;
+            var outsideWindow = !busySchedule.IsInScheduleWindowAt(new DateTime(2026, 12, 7, 10, 0, 0));
+            Check("早读定时窗口状态判断正确（用于更新静默防打扰）", inWindow && outsideWindow, $"in={inWindow}, out={outsideWindow}");
+        }
+        catch (Exception ex)
+        {
+            Fail("自更新服务与 SHA-256 校验", ex.Message);
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(updateTempDir))
+                {
+                    Directory.Delete(updateTempDir, recursive: true);
+                }
+            }
+            catch
+            {
+                // ignore
+            }
+        }
+
+        // ---------------------------------------------------------------
         // 汇总
         // ---------------------------------------------------------------
         report.AppendLine();
@@ -1551,5 +1826,23 @@ public static class SelfTest
                 sink.Add(message.Trim());
             }
         }
+    }
+
+    private sealed class StubHttpMessageHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _handler;
+
+        public StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> syncHandler)
+        {
+            _handler = (req, _) => Task.FromResult(syncHandler(req));
+        }
+
+        public StubHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> asyncHandler)
+        {
+            _handler = asyncHandler;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => _handler(request, cancellationToken);
     }
 }

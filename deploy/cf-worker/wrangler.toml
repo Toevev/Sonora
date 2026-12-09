@@ -1,0 +1,7 @@
+name = "sonora-update-proxy"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "update.samiko.top", custom_domain = true }
+]

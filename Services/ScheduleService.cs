@@ -100,6 +100,10 @@ public sealed class ScheduleService : IDisposable
 
     public bool HasActiveAutoSession => _activeAutoSession.HasValue;
 
+    public bool IsInActiveScheduleWindow => FindActiveRule(_nowProvider()) is not null;
+
+    public bool IsInScheduleWindowAt(DateTime now) => FindActiveRule(now) is not null;
+
     public bool IsRuleManuallyOverridden(DateOnly date, string ruleId)
         => _manualOverrides.Contains(new SessionKey(date, ruleId));
 

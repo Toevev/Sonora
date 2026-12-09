@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Media;
@@ -26,11 +27,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly SessionStatsService _statsService;
     private readonly IWindowModeController _windowMode;
     private readonly IShellService _shellService;
+    private readonly UpdateService _updateService;
+    private readonly bool _ownsUpdateService;
     private readonly Dispatcher _dispatcher;
     private readonly LowVolumeDetector _detector = new();
     private readonly DispatcherTimer _saveTimer;
     private readonly DispatcherTimer _copyFeedbackTimer;
     private readonly DispatcherTimer _versionCopyFeedbackTimer;
+    private readonly CancellationTokenSource _lifetimeCts = new();
 
     private int _levelUpdatePending;
     private bool _suppressDevicePersistence;
@@ -47,6 +51,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _isClearHistoryConfirming;
     private bool _isReportsPathCopied;
     private bool _isVersionInfoCopied;
+    private bool _isCheckingForUpdates;
+    private bool _isDownloadingUpdate;
+    private bool _isApplyingUpdate;
+    private bool _hasUpdateError;
+    private string _updateStatusText = "尚未检查更新";
+    private UpdateManifest? _pendingUpdateManifest;
+    private UpdateSourceEndpoint? _resolvedUpdateSource;
+    private double _updateDownloadProgress;
+    private string _updateProgressText = string.Empty;
     private bool _disposed;
 
     public MainViewModel(
@@ -57,7 +70,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ScheduleService scheduleService,
         SessionStatsService statsService,
         IWindowModeController windowMode,
-        IShellService shellService)
+        IShellService shellService,
+        UpdateService? updateService = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(configService);
@@ -76,6 +90,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _statsService = statsService;
         _windowMode = windowMode;
         _shellService = shellService;
+        _ownsUpdateService = updateService is null;
+        _updateService = updateService ?? new UpdateService();
         _dispatcher = Dispatcher.CurrentDispatcher;
 
         _saveTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
@@ -107,7 +123,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         CopyReportsPathCommand = new RelayCommand(CopyReportsPath);
         CopyVersionInfoCommand = new RelayCommand(CopyVersionInfo);
         OpenRepositoryCommand = new RelayCommand(OpenRepository);
-        CheckForUpdatesCommand = new RelayCommand(CheckForUpdates);
+        CheckForUpdatesCommand = new RelayCommand(() => _ = CheckForUpdatesAsync(silent: false), () => !IsUpdateBusy);
+        ApplyUpdateCommand = new RelayCommand(() => _ = ApplyUpdateAsync(), () => HasAvailableUpdate && !IsUpdateBusy);
+        OpenManualDownloadCommand = new RelayCommand(OpenManualDownload);
         PreviewSessionSummaryCommand = new RelayCommand(PreviewSessionSummary);
         ShowHistoryReportCommand = new RelayCommand(ShowHistoryReport);
         ToggleHistoryExpandedCommand = new RelayCommand(ToggleHistoryExpanded);
@@ -177,6 +195,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand OpenRepositoryCommand { get; }
 
     public ICommand CheckForUpdatesCommand { get; }
+
+    public ICommand ApplyUpdateCommand { get; }
+
+    public ICommand OpenManualDownloadCommand { get; }
 
     public ICommand PreviewSessionSummaryCommand { get; }
 
@@ -253,6 +275,108 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     public string CopyVersionInfoBadgeText => IsVersionInfoCopied ? "已复制" : AppMetadata.FullVersion;
+
+    // ------------------------------------------------------------------
+    // 自更新状态展示
+    // ------------------------------------------------------------------
+
+    public ObservableCollection<string> UpdateNotes { get; } = new();
+
+    public bool IsCheckingForUpdates
+    {
+        get => _isCheckingForUpdates;
+        private set
+        {
+            if (SetProperty(ref _isCheckingForUpdates, value))
+            {
+                NotifyUpdateStateChanged();
+            }
+        }
+    }
+
+    public bool IsDownloadingUpdate
+    {
+        get => _isDownloadingUpdate;
+        private set
+        {
+            if (SetProperty(ref _isDownloadingUpdate, value))
+            {
+                NotifyUpdateStateChanged();
+            }
+        }
+    }
+
+    public bool IsApplyingUpdate
+    {
+        get => _isApplyingUpdate;
+        private set
+        {
+            if (SetProperty(ref _isApplyingUpdate, value))
+            {
+                NotifyUpdateStateChanged();
+            }
+        }
+    }
+
+    public bool IsUpdateBusy => IsCheckingForUpdates || IsDownloadingUpdate || IsApplyingUpdate;
+
+    public bool HasAvailableUpdate => _pendingUpdateManifest is not null;
+
+    public bool HasUpdateError
+    {
+        get => _hasUpdateError;
+        private set
+        {
+            if (SetProperty(ref _hasUpdateError, value))
+            {
+                OnPropertyChanged(nameof(ShowUpdateActionCard));
+            }
+        }
+    }
+
+    public bool ShowUpdateActionCard => HasAvailableUpdate || HasUpdateError || IsDownloadingUpdate || IsApplyingUpdate;
+
+    public bool HasUpdateNotes => UpdateNotes.Count > 0;
+
+    public string? AvailableUpdateVersion => _pendingUpdateManifest?.Version;
+
+    public string AvailableUpdateHeaderText => _pendingUpdateManifest is { } m
+        ? $"发现新版本 v{m.Version}"
+        : string.Empty;
+
+    public string AvailableUpdateMetaText => _pendingUpdateManifest is { } m
+        ? $"安装包：{m.AssetName}{(_resolvedUpdateSource is not null ? $" · 来源：{_resolvedUpdateSource.Name}" : string.Empty)}"
+        : string.Empty;
+
+    public string UpdateStatusText
+    {
+        get => _updateStatusText;
+        private set => SetProperty(ref _updateStatusText, value);
+    }
+
+    public string CheckUpdateButtonText => IsCheckingForUpdates ? "正在检查..." : "检查更新";
+
+    public string ApplyUpdateButtonText => IsApplyingUpdate
+        ? "正在准备重启..."
+        : IsDownloadingUpdate
+            ? "正在下载..."
+            : "立即更新";
+
+    public double UpdateDownloadProgress
+    {
+        get => _updateDownloadProgress;
+        private set => SetProperty(ref _updateDownloadProgress, value);
+    }
+
+    public string UpdateProgressText
+    {
+        get => _updateProgressText;
+        private set => SetProperty(ref _updateProgressText, value);
+    }
+
+    public bool IsClassroomBusy => IsMonitoring || _schedule.IsInActiveScheduleWindow;
+
+    public bool ShowBusyUpdateHint => HasAvailableUpdate && IsClassroomBusy;
 
     /// <summary>当前激活的底部导航页。</summary>
     public AppPage CurrentPage
@@ -360,6 +484,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsNormal));
             OnPropertyChanged(nameof(IsIdle));
             OnPropertyChanged(nameof(MiniStatusText));
+            OnPropertyChanged(nameof(IsClassroomBusy));
+            OnPropertyChanged(nameof(ShowBusyUpdateHint));
         }
     }
 
@@ -756,6 +882,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>关闭窗口或退出程序时调用：停止采集、静默落盘统计、恢复电源策略、落盘配置。</summary>
     public void Shutdown()
     {
+        _lifetimeCts.Cancel();
         _saveTimer.Stop();
         _copyFeedbackTimer.Stop();
         _versionCopyFeedbackTimer.Stop();
@@ -771,6 +898,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _lifetimeCts.Cancel();
 
         try
         {
@@ -796,6 +924,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _audio.Dispose();
         _power.Release();
         SaveConfig();
+        if (_ownsUpdateService)
+        {
+            _updateService.Dispose();
+        }
+        _lifetimeCts.Dispose();
     }
 
     // ------------------------------------------------------------------
@@ -1031,15 +1164,227 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    // TODO (Part.4): 接入 UpdateService，通过 GitHub Releases API 比对 AppMetadata.DisplayVersion 并展示更新状态与下载入口。
-    private void CheckForUpdates()
+    public async Task CheckForUpdatesAsync(bool silent = false)
     {
-        // TODO (Part.4): 在此处替换为 UpdateService.CheckForUpdatesAsync()
-        if (!_shellService.OpenUrl(AppMetadata.ReleasesUrl, out var error)
-            && !string.IsNullOrWhiteSpace(error))
+        if (_disposed || IsUpdateBusy)
+        {
+            return;
+        }
+
+        HasUpdateError = false;
+        IsCheckingForUpdates = true;
+        if (!silent)
+        {
+            UpdateStatusText = "正在检查更新...";
+        }
+
+        try
+        {
+            var result = await _updateService.CheckForUpdatesAsync(_lifetimeCts.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Manifest is not null)
+            {
+                ApplyPendingUpdateManifest(result.Manifest, result.ResolvedSource);
+                HasUpdateError = false;
+                UpdateStatusText = $"发现新版本 v{result.Manifest.Version}（当前 {AppMetadata.DisplayVersion}）";
+            }
+            else if (result.Status == UpdateCheckStatus.UpToDate)
+            {
+                ClearPendingUpdateManifest();
+                HasUpdateError = false;
+                if (!silent || _updateStatusText == "尚未检查更新")
+                {
+                    UpdateStatusText = $"当前已是最新版本（v{AppMetadata.DisplayVersion}）";
+                }
+            }
+            else
+            {
+                if (!silent)
+                {
+                    HasUpdateError = true;
+                    UpdateStatusText = result.ErrorMessage ?? "检查更新失败，请稍后重试或手动下载。";
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 程序退出取消，忽略
+        }
+        catch (Exception ex)
+        {
+            if (!silent)
+            {
+                HasUpdateError = true;
+                UpdateStatusText = $"检查更新失败：{ex.Message}";
+            }
+        }
+        finally
+        {
+            IsCheckingForUpdates = false;
+        }
+    }
+
+    public async Task ApplyUpdateAsync()
+    {
+        if (_disposed || IsUpdateBusy || _pendingUpdateManifest is not { } manifest)
+        {
+            return;
+        }
+
+        HasUpdateError = false;
+        UpdateDownloadProgress = 0;
+        UpdateProgressText = "正在连接更新源...";
+        UpdateStatusText = $"正在下载 v{manifest.Version}...";
+        IsDownloadingUpdate = true;
+
+        try
+        {
+            var progress = new Progress<UpdateDownloadProgress>(report =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                UpdateDownloadProgress = report.Percentage;
+                var receivedMb = report.BytesReceived / (1024.0 * 1024.0);
+                UpdateProgressText = report.TotalBytes is > 0
+                    ? $"{receivedMb:0.0} MB / {report.TotalBytes.Value / (1024.0 * 1024.0):0.0} MB ({report.Percentage:0}%)"
+                    : $"已下载 {receivedMb:0.0} MB";
+            });
+
+            var downloadResult = await _updateService.DownloadAndVerifyAsync(
+                manifest,
+                _resolvedUpdateSource,
+                progress,
+                _lifetimeCts.Token);
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (!downloadResult.Succeeded || string.IsNullOrWhiteSpace(downloadResult.PackagePath))
+            {
+                IsDownloadingUpdate = false;
+                HasUpdateError = true;
+                UpdateProgressText = string.Empty;
+                UpdateStatusText = downloadResult.ErrorMessage ?? "下载或校验失败，请重试或改用浏览器手动下载。";
+                return;
+            }
+
+            IsDownloadingUpdate = false;
+            IsApplyingUpdate = true;
+            UpdateDownloadProgress = 100;
+            UpdateProgressText = "SHA-256 校验通过，正在准备安装...";
+            UpdateStatusText = "校验通过，即将重启并完成更新...";
+
+            var stageResult = await Task.Run(
+                () => _updateService.StageAndPrepareScript(downloadResult.PackagePath, Environment.ProcessId),
+                _lifetimeCts.Token);
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (!stageResult.Succeeded || string.IsNullOrWhiteSpace(stageResult.ScriptPath))
+            {
+                IsApplyingUpdate = false;
+                HasUpdateError = true;
+                UpdateProgressText = string.Empty;
+                UpdateStatusText = stageResult.ErrorMessage ?? "准备更新失败，请重试。";
+                return;
+            }
+
+            if (!UpdateService.LaunchUpdateScript(stageResult.ScriptPath, out var launchError))
+            {
+                IsApplyingUpdate = false;
+                HasUpdateError = true;
+                UpdateProgressText = string.Empty;
+                UpdateStatusText = launchError ?? "无法启动更新程序，请手动下载替换。";
+                return;
+            }
+
+            _windowMode.RequestExit();
+        }
+        catch (OperationCanceledException)
+        {
+            IsDownloadingUpdate = false;
+            IsApplyingUpdate = false;
+        }
+        catch (Exception ex)
+        {
+            IsDownloadingUpdate = false;
+            IsApplyingUpdate = false;
+            HasUpdateError = true;
+            UpdateProgressText = string.Empty;
+            UpdateStatusText = $"更新失败：{ex.Message}";
+        }
+    }
+
+    private void OpenManualDownload()
+    {
+        var targetUrl = _pendingUpdateManifest is { } manifest
+            ? (_resolvedUpdateSource ?? UpdateSources.DefaultSources[0]).BuildDownloadUrl(manifest.Version, manifest.AssetName)
+            : AppMetadata.ReleasesUrl;
+
+        if (!_shellService.OpenUrl(targetUrl, out var error) && !string.IsNullOrWhiteSpace(error))
         {
             SetNotice(error, true);
         }
+    }
+
+    private void ApplyPendingUpdateManifest(UpdateManifest manifest, UpdateSourceEndpoint? source)
+    {
+        _pendingUpdateManifest = manifest;
+        _resolvedUpdateSource = source;
+
+        UpdateNotes.Clear();
+        foreach (var note in manifest.Notes)
+        {
+            if (!string.IsNullOrWhiteSpace(note))
+            {
+                UpdateNotes.Add(note.Trim());
+            }
+        }
+
+        OnPropertyChanged(nameof(HasAvailableUpdate));
+        OnPropertyChanged(nameof(AvailableUpdateVersion));
+        OnPropertyChanged(nameof(AvailableUpdateHeaderText));
+        OnPropertyChanged(nameof(AvailableUpdateMetaText));
+        OnPropertyChanged(nameof(ShowUpdateActionCard));
+        OnPropertyChanged(nameof(HasUpdateNotes));
+        OnPropertyChanged(nameof(ShowBusyUpdateHint));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void ClearPendingUpdateManifest()
+    {
+        _pendingUpdateManifest = null;
+        _resolvedUpdateSource = null;
+        UpdateNotes.Clear();
+        OnPropertyChanged(nameof(HasAvailableUpdate));
+        OnPropertyChanged(nameof(AvailableUpdateVersion));
+        OnPropertyChanged(nameof(AvailableUpdateHeaderText));
+        OnPropertyChanged(nameof(AvailableUpdateMetaText));
+        OnPropertyChanged(nameof(ShowUpdateActionCard));
+        OnPropertyChanged(nameof(HasUpdateNotes));
+        OnPropertyChanged(nameof(ShowBusyUpdateHint));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void NotifyUpdateStateChanged()
+    {
+        OnPropertyChanged(nameof(IsUpdateBusy));
+        OnPropertyChanged(nameof(CheckUpdateButtonText));
+        OnPropertyChanged(nameof(ApplyUpdateButtonText));
+        OnPropertyChanged(nameof(ShowUpdateActionCard));
+        CommandManager.InvalidateRequerySuggested();
     }
 
     private static void RestartTimer(DispatcherTimer timer)
@@ -1135,7 +1480,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     private void OnScheduleStatusChanged(object? sender, EventArgs e)
-        => OnPropertyChanged(nameof(ScheduleStatusText));
+    {
+        OnPropertyChanged(nameof(ScheduleStatusText));
+        OnPropertyChanged(nameof(IsClassroomBusy));
+        OnPropertyChanged(nameof(ShowBusyUpdateHint));
+    }
 
     private void OnHistoryChanged(object? sender, EventArgs e)
     {

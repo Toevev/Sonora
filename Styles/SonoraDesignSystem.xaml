@@ -297,6 +297,13 @@
     <Setter Property="Cursor" Value="Hand" />
   </Style>
 
+  <Style x:Key="SonoraCompactPrimaryButtonStyle"
+         TargetType="ui:Button"
+         BasedOn="{StaticResource SonoraCompactSecondaryButtonStyle}">
+    <Setter Property="Appearance" Value="Primary" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <!-- 危险操作确认按钮（用于二次确认清空历史，>= 44px 触控热区） -->
   <Style x:Key="SonoraDangerCompactButtonStyle"
          TargetType="ui:Button"

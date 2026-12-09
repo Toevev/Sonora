@@ -17,8 +17,10 @@ public sealed class TrayService : IDisposable
     private readonly WinForms.ToolStripMenuItem _openMainItem;
     private readonly WinForms.ToolStripMenuItem _toggleMiniItem;
     private readonly WinForms.ToolStripMenuItem _toggleMonitoringItem;
+    private readonly WinForms.ToolStripMenuItem _updateAvailableItem;
     private readonly WinForms.ToolStripMenuItem _exitItem;
     private readonly Drawing.Icon? _ownedIcon;
+    private string? _availableUpdateVersion;
     private bool _disposed;
 
     public TrayService()
@@ -32,6 +34,12 @@ public sealed class TrayService : IDisposable
         _toggleMonitoringItem = new WinForms.ToolStripMenuItem("开始监测");
         _toggleMonitoringItem.Click += OnToggleMonitoringClick;
 
+        _updateAvailableItem = new WinForms.ToolStripMenuItem("发现新版本")
+        {
+            Visible = false,
+        };
+        _updateAvailableItem.Click += OnUpdateAvailableClick;
+
         _exitItem = new WinForms.ToolStripMenuItem("退出程序");
         _exitItem.Click += OnExitClick;
 
@@ -41,6 +49,7 @@ public sealed class TrayService : IDisposable
             _openMainItem,
             _toggleMiniItem,
             _toggleMonitoringItem,
+            _updateAvailableItem,
             new WinForms.ToolStripSeparator(),
             _exitItem,
         ]);
@@ -67,6 +76,8 @@ public sealed class TrayService : IDisposable
 
     public event EventHandler? ToggleMonitoringRequested;
 
+    public event EventHandler? OpenAboutForUpdateRequested;
+
     public event EventHandler? ExitRequested;
 
     /// <summary>同步菜单文案与托盘悬停提示。</summary>
@@ -86,7 +97,54 @@ public sealed class TrayService : IDisposable
                 ? "Sonora • 朗声（低音量提醒）"
                 : "Sonora • 朗声（监测中）";
 
+        if (!string.IsNullOrWhiteSpace(_availableUpdateVersion))
+        {
+            statusText += $" · 有新版 v{_availableUpdateVersion}";
+        }
+
         _notifyIcon.Text = TruncateTooltip(statusText);
+    }
+
+    /// <summary>在发现新版本时更新托盘菜单与悬停提示；仅在非早读忙碌状态允许温和气泡提示。</summary>
+    public void SetAvailableUpdate(string? version, bool showBalloonTip = false)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var normalized = string.IsNullOrWhiteSpace(version) ? null : version.Trim().TrimStart('v', 'V');
+        if (string.Equals(_availableUpdateVersion, normalized, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _availableUpdateVersion = normalized;
+
+        if (normalized is null)
+        {
+            _updateAvailableItem.Visible = false;
+            return;
+        }
+
+        _updateAvailableItem.Text = $"发现新版本 v{normalized}";
+        _updateAvailableItem.Visible = true;
+
+        if (showBalloonTip)
+        {
+            try
+            {
+                _notifyIcon.ShowBalloonTip(
+                    4000,
+                    "Sonora • 朗声 有新版本可用",
+                    $"发现新版本 v{normalized}，右键托盘图标或打开「关于」页面即可查看更新。",
+                    WinForms.ToolTipIcon.Info);
+            }
+            catch
+            {
+                // 静默通知失败不影响主流程
+            }
+        }
     }
 
     /// <summary>Windows <c>NotifyIcon.Text</c> 最长 63 个字符，超出时会抛异常，因此统一截断。</summary>
@@ -151,6 +209,9 @@ public sealed class TrayService : IDisposable
     private void OnToggleMonitoringClick(object? sender, EventArgs e)
         => ToggleMonitoringRequested?.Invoke(this, EventArgs.Empty);
 
+    private void OnUpdateAvailableClick(object? sender, EventArgs e)
+        => OpenAboutForUpdateRequested?.Invoke(this, EventArgs.Empty);
+
     private void OnExitClick(object? sender, EventArgs e)
         => ExitRequested?.Invoke(this, EventArgs.Empty);
 
@@ -167,6 +228,7 @@ public sealed class TrayService : IDisposable
         _openMainItem.Click -= OnOpenMainClick;
         _toggleMiniItem.Click -= OnToggleMiniClick;
         _toggleMonitoringItem.Click -= OnToggleMonitoringClick;
+        _updateAvailableItem.Click -= OnUpdateAvailableClick;
         _exitItem.Click -= OnExitClick;
 
         try

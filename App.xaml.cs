@@ -29,6 +29,8 @@ public partial class App : Application, IWindowModeController, IShellService
     private AudioMonitorService? _audioService;
     private PowerService? _powerService;
     private ConfigService? _configService;
+    private UpdateService? _updateService;
+    private DispatcherTimer? _silentUpdateTimer;
     private MainViewModel? _viewModel;
     private MiniWindow? _miniWindow;
     private SessionSummaryWindow? _summaryWindow;
@@ -84,6 +86,8 @@ public partial class App : Application, IWindowModeController, IShellService
         _powerService = new PowerService();
         _audioService = new AudioMonitorService();
         _statsService = new SessionStatsService();
+        _updateService = new UpdateService();
+        _updateService.CleanupLeftoverArtifacts();
         _scheduleService = new ScheduleService(
             config,
             () => _viewModel?.IsMonitoring == true,
@@ -97,7 +101,8 @@ public partial class App : Application, IWindowModeController, IShellService
             _scheduleService,
             _statsService,
             this,
-            this);
+            this,
+            _updateService);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         var mainWindow = new Views.MainWindow(_viewModel);
@@ -107,12 +112,20 @@ public partial class App : Application, IWindowModeController, IShellService
         _trayService.OpenMainWindowRequested += (_, _) => ShowMainWindow();
         _trayService.ToggleMiniModeRequested += (_, _) => HandleTrayToggleMiniMode();
         _trayService.ToggleMonitoringRequested += (_, _) => HandleTrayToggleMonitoring();
+        _trayService.OpenAboutForUpdateRequested += (_, _) => OpenAboutPageForUpdate();
         _trayService.ExitRequested += (_, _) => RequestExit();
         SyncTrayState();
 
         _singleInstance.WakeRequested += OnWakeRequested;
 
         _scheduleService.Start();
+
+        _silentUpdateTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = UpdateSources.SilentCheckDelay,
+        };
+        _silentUpdateTimer.Tick += OnSilentUpdateTimerTick;
+        _silentUpdateTimer.Start();
 
         if (!startSilent)
         {
@@ -225,6 +238,36 @@ public partial class App : Application, IWindowModeController, IShellService
         catch
         {
             // ignore
+        }
+
+        try
+        {
+            if (_silentUpdateTimer is not null)
+            {
+                _silentUpdateTimer.Stop();
+                _silentUpdateTimer.Tick -= OnSilentUpdateTimerTick;
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+        finally
+        {
+            _silentUpdateTimer = null;
+        }
+
+        try
+        {
+            _updateService?.Dispose();
+        }
+        catch
+        {
+            // ignore
+        }
+        finally
+        {
+            _updateService = null;
         }
 
         try
@@ -552,12 +595,48 @@ public partial class App : Application, IWindowModeController, IShellService
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.AvailableUpdateVersion) && _viewModel is not null)
+        {
+            _trayService?.SetAvailableUpdate(
+                _viewModel.AvailableUpdateVersion,
+                showBalloonTip: !_viewModel.IsClassroomBusy);
+            SyncTrayState();
+            return;
+        }
+
         if (e.PropertyName is nameof(MainViewModel.IsMonitoring)
             or nameof(MainViewModel.IsMiniMode)
             or nameof(MainViewModel.IsWarning))
         {
             SyncTrayState();
         }
+    }
+
+    private void OnSilentUpdateTimerTick(object? sender, EventArgs e)
+    {
+        if (_silentUpdateTimer is not null)
+        {
+            _silentUpdateTimer.Stop();
+            _silentUpdateTimer.Tick -= OnSilentUpdateTimerTick;
+            _silentUpdateTimer = null;
+        }
+
+        if (_isExiting || _viewModel is null)
+        {
+            return;
+        }
+
+        _ = _viewModel.CheckForUpdatesAsync(silent: true);
+    }
+
+    private void OpenAboutPageForUpdate()
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.CurrentPage = AppPage.About;
+        }
+
+        ShowMainWindow();
     }
 
     private void HandleTrayToggleMiniMode()

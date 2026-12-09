@@ -16,8 +16,13 @@ history.json
 history.bad.json
 history.json.tmp
 Reports/
+_update_staging/
+*.bak
 selftest.log
 *.log
+
+# Wrangler 本地缓存
+.wrangler/
 
 # AI 辅助工作流与本地覆盖文件
 .antigravity/
