@@ -19,12 +19,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-try {
-    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-}
-catch {
-}
-
 if ([string]::IsNullOrWhiteSpace($SourceDir)) {
     $SourceDir = $PSScriptRoot
 }
@@ -158,7 +152,12 @@ if (-not $SkipShortcuts) {
 
     $desktopDir = [Environment]::GetFolderPath("Desktop")
     if (-not [string]::IsNullOrWhiteSpace($desktopDir)) {
-        $desktopLink = $wshShell.CreateShortcut((Join-Path $desktopDir "Sonora 朗声.lnk"))
+        $oldDesktopLink = Join-Path $desktopDir "Sonora 朗声.lnk"
+        if (Test-Path -LiteralPath $oldDesktopLink) {
+            Remove-Item -LiteralPath $oldDesktopLink -Force -ErrorAction SilentlyContinue
+        }
+
+        $desktopLink = $wshShell.CreateShortcut((Join-Path $desktopDir "Sonora.lnk"))
         $desktopLink.TargetPath = $installedExe
         $desktopLink.WorkingDirectory = $InstallDir
         $desktopLink.IconLocation = "$installedExe,0"
@@ -174,7 +173,12 @@ if (-not $SkipShortcuts) {
             New-Item -ItemType Directory -Path $menuFolder -Force | Out-Null
         }
 
-        $menuLink = $wshShell.CreateShortcut((Join-Path $menuFolder "Sonora 朗声.lnk"))
+        $oldMenuLink = Join-Path $menuFolder "Sonora 朗声.lnk"
+        if (Test-Path -LiteralPath $oldMenuLink) {
+            Remove-Item -LiteralPath $oldMenuLink -Force -ErrorAction SilentlyContinue
+        }
+
+        $menuLink = $wshShell.CreateShortcut((Join-Path $menuFolder "Sonora.lnk"))
         $menuLink.TargetPath = $installedExe
         $menuLink.WorkingDirectory = $InstallDir
         $menuLink.IconLocation = "$installedExe,0"

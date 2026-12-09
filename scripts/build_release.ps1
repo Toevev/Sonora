@@ -16,9 +16,9 @@ param(
     [string]$Runtime = "win-x64",
     [string]$MinSupported = "26.12.0",
     [string[]]$Notes = @(
-        "新增自动更新检查（优先自有加速源，失败自动切换 GitHub Releases 直连）",
-        "支持下载包 SHA-256 强制校验与免管理员原子热更新",
-        "新增免管理员教室大屏一键安装脚本（默认安装至 D:\Sonora 避开 C 盘还原卡）"
+        "修复一键安装脚本在中文 Windows 终端下的编码与换行符报错问题",
+        "精简关于页，移除开源协议与 GitHub 仓库入口",
+        "将桌面与开始菜单快捷方式重命名为 Sonora，升级时自动清理旧快捷方式"
     ),
     [string]$PubDate = ""
 )
@@ -119,8 +119,21 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 # 3. 打包教室免管理员安装器：Sonora_Installer_<version>.zip
 Copy-Item -Path (Join-Path $publishDir "*") -Destination $installerStagingDir -Recurse -Force
-Copy-Item -LiteralPath $installPs1Path -Destination (Join-Path $installerStagingDir "install.ps1") -Force
-Copy-Item -LiteralPath $installCmdPath -Destination (Join-Path $installerStagingDir "一键安装.cmd") -Force
+
+# 规范化写入 install.ps1（单个 UTF-8 BOM + CRLF）与 一键安装.cmd（纯 ASCII、无 BOM + CRLF）
+$utf8Bom = New-Object System.Text.UTF8Encoding($true)
+$ps1Content = [System.IO.File]::ReadAllText($installPs1Path, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+$ps1Content = $ps1Content.Replace("`r`n", "`n").Replace("`r", "`n").Replace("`n", "`r`n")
+[System.IO.File]::WriteAllText((Join-Path $installerStagingDir "install.ps1"), $ps1Content, $utf8Bom)
+
+$cmdContent = [System.IO.File]::ReadAllText($installCmdPath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+foreach ($ch in $cmdContent.ToCharArray()) {
+    if ([int]$ch -gt 0x7F) {
+        throw "scripts/一键安装.cmd 包含非 ASCII 字符（码点 0x$([int]$ch | ForEach-Object { $_.ToString('X4') })），已中止打包"
+    }
+}
+$cmdContent = $cmdContent.Replace("`r`n", "`n").Replace("`r", "`n").Replace("`n", "`r`n")
+[System.IO.File]::WriteAllText((Join-Path $installerStagingDir "一键安装.cmd"), $cmdContent, [System.Text.Encoding]::ASCII)
 
 $installerName = "Sonora_Installer_${version}.zip"
 $installerZipPath = Join-Path $distDir $installerName

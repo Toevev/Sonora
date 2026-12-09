@@ -122,7 +122,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OpenReportsFolderCommand = new RelayCommand(OpenReportsFolder);
         CopyReportsPathCommand = new RelayCommand(CopyReportsPath);
         CopyVersionInfoCommand = new RelayCommand(CopyVersionInfo);
-        OpenRepositoryCommand = new RelayCommand(OpenRepository);
         CheckForUpdatesCommand = new RelayCommand(() => _ = CheckForUpdatesAsync(silent: false), () => !IsUpdateBusy);
         ApplyUpdateCommand = new RelayCommand(() => _ = ApplyUpdateAsync(), () => HasAvailableUpdate && !IsUpdateBusy);
         OpenManualDownloadCommand = new RelayCommand(OpenManualDownload);
@@ -191,8 +190,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand CopyReportsPathCommand { get; }
 
     public ICommand CopyVersionInfoCommand { get; }
-
-    public ICommand OpenRepositoryCommand { get; }
 
     public ICommand CheckForUpdatesCommand { get; }
 
@@ -1153,15 +1150,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         _versionCopyFeedbackTimer.Stop();
         IsVersionInfoCopied = false;
-    }
-
-    private void OpenRepository()
-    {
-        if (!_shellService.OpenUrl(AppMetadata.RepoUrl, out var error)
-            && !string.IsNullOrWhiteSpace(error))
-        {
-            SetNotice(error, true);
-        }
     }
 
     public async Task CheckForUpdatesAsync(bool silent = false)

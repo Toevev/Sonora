@@ -22,9 +22,9 @@
     <Authors>Samiko</Authors>
     <Company>Samiko</Company>
     <Copyright>Copyright © 2026 Samiko</Copyright>
-    <Version>26.12.1</Version>
-    <FileVersion>26.12.1.0</FileVersion>
-    <AssemblyVersion>26.12.1.0</AssemblyVersion>
+    <Version>26.12.2</Version>
+    <FileVersion>26.12.2.0</FileVersion>
+    <AssemblyVersion>26.12.2.0</AssemblyVersion>
     <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
 
     <NeutralLanguage>zh-CN</NeutralLanguage>

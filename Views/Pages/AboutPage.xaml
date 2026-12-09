@@ -13,7 +13,7 @@
     <!-- 页头 -->
     <StackPanel Grid.Row="0" Margin="24,6,24,10">
       <TextBlock Text="关于" Style="{StaticResource SonoraPageTitleTextStyle}" />
-      <TextBlock Text="应用信息、开源仓库与本地数据目录"
+      <TextBlock Text="应用信息、版本更新与本地数据目录"
                  Style="{StaticResource SonoraHintTextStyle}"
                  Margin="0,2,0,0" />
     </StackPanel>
@@ -99,7 +99,7 @@
           </StackPanel>
         </Border>
 
-        <!-- ==================== 应用信息与开源仓库 ==================== -->
+        <!-- ==================== 应用信息与版本更新 ==================== -->
         <TextBlock Text="应用信息" Style="{StaticResource SonoraSectionHeaderTextStyle}" />
         <Border Style="{StaticResource SonoraSettingsGroupStyle}">
           <StackPanel>
@@ -251,60 +251,6 @@
                          FontWeight="SemiBold"
                          VerticalAlignment="Center"
                          Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-            </Grid>
-
-            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,8" />
-
-            <Grid MinHeight="34">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="88" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Text="开源协议"
-                         FontSize="14"
-                         VerticalAlignment="Center"
-                         Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-              <TextBlock Grid.Column="1"
-                         Text="{x:Static local:AppMetadata.LicenseName}"
-                         FontSize="14"
-                         FontWeight="SemiBold"
-                         VerticalAlignment="Center"
-                         Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-            </Grid>
-
-            <Border Height="1" Background="{DynamicResource SonoraDividerBrush}" Margin="0,8" />
-
-            <Grid MinHeight="44">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="88" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Text="GitHub 仓库"
-                         FontSize="14"
-                         VerticalAlignment="Center"
-                         Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-              <TextBlock Grid.Column="1"
-                         Text="{x:Static local:AppMetadata.RepoDisplayName}"
-                         FontSize="14"
-                         FontWeight="SemiBold"
-                         VerticalAlignment="Center"
-                         Margin="0,0,12,0"
-                         ToolTip="{x:Static local:AppMetadata.RepoUrl}"
-                         Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-              <ui:Button Grid.Column="2"
-                         Style="{StaticResource SonoraCompactSecondaryButtonStyle}"
-                         VerticalAlignment="Center"
-                         Command="{Binding OpenRepositoryCommand}"
-                         ToolTip="{x:Static local:AppMetadata.RepoUrl}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                  <ui:SymbolIcon Symbol="Open24"
-                                 FontSize="16"
-                                 Margin="0,0,6,0"
-                                 VerticalAlignment="Center" />
-                  <TextBlock Text="打开仓库" VerticalAlignment="Center" />
-                </StackPanel>
-              </ui:Button>
             </Grid>
           </StackPanel>
         </Border>

@@ -73,11 +73,9 @@ public static class SelfTest
         Check("产品名为 Sonora", AppMetadata.ProductName == "Sonora", AppMetadata.ProductName);
         Check("完整显示名为 Sonora • 朗声", AppMetadata.ProductDisplayName == "Sonora • 朗声", AppMetadata.ProductDisplayName);
         Check("开发者为 Samiko", AppMetadata.Developer == "Samiko", AppMetadata.Developer);
-        Check("纯版本号为 26.12.1 且已剥离 + 后缀", AppMetadata.DisplayVersion == "26.12.1" && !AppMetadata.DisplayVersion.Contains('+'), AppMetadata.FullVersion);
+        Check("纯版本号为 26.12.2 且已剥离 + 后缀", AppMetadata.DisplayVersion == "26.12.2" && !AppMetadata.DisplayVersion.Contains('+'), AppMetadata.FullVersion);
         Check("完整版本前缀与纯版本号一致", AppMetadata.FullVersion.StartsWith(AppMetadata.DisplayVersion, StringComparison.Ordinal), AppMetadata.FullVersion);
-        Check("GitHub 仓库地址正确", AppMetadata.RepoUrl == "https://github.com/Toevev/Sonora", AppMetadata.RepoUrl);
         Check("GitHub Releases 地址正确", AppMetadata.ReleasesUrl == "https://github.com/Toevev/Sonora/releases", AppMetadata.ReleasesUrl);
-        Check("开源协议为 MIT License", AppMetadata.LicenseName == "MIT License", AppMetadata.LicenseName);
         Check(
             "环境复制文本包含完整版本号",
             AppMetadata.BuildEnvironmentInfo().Contains(AppMetadata.FullVersion, StringComparison.Ordinal),
@@ -768,15 +766,13 @@ public static class SelfTest
                 $"mainIcon={mainWindow.Icon is not null}, miniIcon={miniWindow.Icon is not null}");
             Pass("迷你条 XAML 加载与布局");
 
-            // 验证关于页打开配置文件夹、打开简报归档目录、复制路径、复制版本环境信息、打开仓库与手动下载命令
+            // 验证关于页打开配置文件夹、打开简报归档目录、复制路径、复制版本环境信息与手动下载命令
             viewModel.OpenConfigFolderCommand.Execute(null);
             viewModel.OpenReportsFolderCommand.Execute(null);
             viewModel.CopyReportsPathCommand.Execute(null);
             var copiedReportsPath = noopShell.LastCopiedText;
             viewModel.CopyVersionInfoCommand.Execute(null);
             var copiedVersionText = noopShell.LastCopiedText;
-            viewModel.OpenRepositoryCommand.Execute(null);
-            var openedRepoUrl = noopShell.LastOpenedUrl;
             viewModel.OpenManualDownloadCommand.Execute(null);
             var openedReleasesUrl = noopShell.LastOpenedUrl;
             mainWindow.UpdateLayout();
@@ -791,10 +787,9 @@ public static class SelfTest
                 && copiedVersionText.Contains(AppMetadata.FullVersion, StringComparison.Ordinal)
                 && viewModel.IsVersionInfoCopied
                 && viewModel.CopyVersionInfoBadgeText == "已复制"
-                && openedRepoUrl == AppMetadata.RepoUrl
                 && openedReleasesUrl == AppMetadata.ReleasesUrl
                 && viewModel.CheckUpdateButtonText == "检查更新",
-                $"reports={viewModel.ReportsDirectoryPath}, repo={openedRepoUrl}, releases={openedReleasesUrl}");
+                $"reports={viewModel.ReportsDirectoryPath}, releases={openedReleasesUrl}");
 
             Check(
                 "ViewModel 暴露的元信息与未监测读数正确",
